@@ -1,8 +1,8 @@
 /**
- * NOC Dashboard Service Worker — Drive Test LTE/5G v1.16.0 (PWA 2.0)
+ * NOC Dashboard Service Worker — Drive Test LTE/5G v1.17.0 (PWA 2.0)
  *
  * Caching Architecture:
- * - App Shell (`noc-shell-v1.16.0`): Precached static assets + Stale-While-Revalidate
+ * - App Shell (`noc-shell-v1.17.0`): Precached static assets + Stale-While-Revalidate
  * - Navigation & `env.js`: Network-First with Navigation Preload & offline fallback
  * - Map Tiles (`noc-tiles-v1`): Cache-First with bounded LRU eviction (max 250 tiles)
  * - Firebase RTDB GET (`noc-api-v1`): Network-First with offline snapshot cache (token stripped from cache key)
@@ -11,7 +11,7 @@
 
 'use strict';
 
-const CACHE_VERSION = 'v1.16.0';
+const CACHE_VERSION = 'v1.17.0';
 const SHELL_CACHE = `noc-shell-${CACHE_VERSION}`;
 const CDN_CACHE = 'noc-cdn-v1';
 const TILES_CACHE = 'noc-tiles-v1';
@@ -26,6 +26,7 @@ const PRECACHE_ASSETS = [
   './index.html',
   './styles.css',
   './app.js',
+  './backup-export.js',
   './rf-heatmap.js',
   './pwa.js',
   './env.js',
@@ -259,6 +260,10 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isFirebaseRtdbRequest(url)) {
+    // Bypass snapshot cache for paginated backup export slices so large exports never evict offline snapshots.
+    if (url.searchParams.has('orderBy') || url.searchParams.has('limitToFirst')) {
+      return;
+    }
     event.respondWith(
       networkFirst(request, API_CACHE, {
         cacheKey: sanitizeApiCacheKey(url),

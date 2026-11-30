@@ -1,4 +1,4 @@
-# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.16.0`)
+# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.17.0`)
 
 Web Console สำหรับศูนย์ปฏิบัติการโครงข่าย (Network Operations Center — NOC) แสดงตำแหน่งรถทดสอบสัญญาณภาคสนามแบบ Real-Time พร้อมวิเคราะห์ค่า RF Telemetry 5G NR / LTE แบบ Dual-SIM, เล่นข้อมูลย้อนหลัง (Historical Session Playback) และสร้างแผนที่ความครอบคลุมสัญญาณ (Multi-Vehicle Coverage Heatmap) อัตโนมัติโดยไม่ต้องมีขั้นตอน build
 
@@ -44,6 +44,10 @@ Web Console สำหรับศูนย์ปฏิบัติการโ�
    - **Window Controls Overlay (WCO) & Safe-Area Insets:** รองรับแถบหัวหน้าต่างเดสก์ท็อป (`display_override: ["window-controls-overlay", "standalone", "minimal-ui"]`) และการเว้นระยะ notch/home indicator (`100dvh`, `viewport-fit=cover`)
    - **Resilient Offline Caching (`sw.js`):** Precache App Shell + Navigation Preload, Cache-First สำหรับ Map Tiles (จำกัดสูงสุด 250 tiles), Network-First พร้อม Offline Snapshot (`X-NOC-Cache: HIT`) สำหรับ Firebase RTDB (ตัด `auth` token ออกจาก cache key) และแถบแจ้งเตือนอัปเดตเวอร์ชันแบบกดยืนยันรีโหลดเองได้
    - **Modern Web Capabilities:** **Screen Wake Lock API** (ปุ่ม `AWAKE` สำหรับจอ NOC wallboard/แท็บเล็ต พร้อมขอสิทธิ์ซ้ำอัตโนมัติเมื่อกลับมาโฟกัส), **App Badging API** (แสดงจำนวน RF Anomalies บนไอคอนแอป), **App Shortcuts** (`Live Fleet`, `Historical Playback`, `RF Coverage Heatmap`), **Launch Handler (`focus-existing`)**, **Protocol Handler (`web+drivetest`)** และ **File Handlers + Drag-and-Drop** สำหรับเปิดไฟล์ `.json` drive-test trail เข้าสู่โหมด Playback ได้ทันทีแม้ออฟไลน์
+8. **Read-Only Archive Backup Export (`backup-export.js`):**
+   - ปุ่ม **DOWNLOAD BACKUP** แบบ Split/Dropdown บนแถบเครื่องมือแผนที่ (และปุ่มดาวน์โหลดด่วนข้างปุ่ม Refresh ในแผง `SESSION ARCHIVE`) สำหรับสำรองข้อมูลเซสชันจาก Firebase RTDB แบบอ่านอย่างเดียว (`GET` เท่านั้น ไม่มีผลกระทบต่อข้อมูลหรือปุ่ม `PURGE OFFLINE`)
+   - เลือกขอบเขตได้ 3 แบบ: **All** (ทุกเซสชันในคลัง), **Filtered** (ตามตัวกรองรถ / คำค้นหา / การเรียงลำดับปัจจุบัน) หรือ **Selected** (เฉพาะเซสชันที่เลือกในโหมด Playback)
+   - รองรับ 2 รูปแบบไฟล์ (`drive-test-backup_YYYY-MM-DD_HH-mm.json` และ `.csv`): **Full JSON Backup** (metadata ครบ + ทุก sample point Dual-SIM / GPS / PCI / NCI / RSRP / SINR) และ **Spreadsheet CSV** (UTF-8 BOM พร้อมเปิดใน Excel) พร้อมแบ่งหน้า pagination สำหรับเซสชันขนาดใหญ่โดยไม่ค้าง UI, แถบความคืบหน้าพร้อมปุ่ม Cancel และแจ้งเตือน Toast สถานะสำเร็จ/ผิดพลาด
 
 ---
 

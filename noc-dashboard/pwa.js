@@ -1,5 +1,5 @@
 /**
- * NOC Dashboard PWA 2.0 Runtime Controller — Drive Test LTE/5G v1.16.0
+ * NOC Dashboard PWA 2.0 Runtime Controller — Drive Test LTE/5G v1.17.0
  *
  * Provides:
  * 1. Service Worker registration, periodic update checks, and user-controlled reload prompt
@@ -14,7 +14,7 @@
 (function (global) {
   'use strict';
 
-  const PWA_VERSION = '1.16.0';
+  const PWA_VERSION = '1.17.0';
   const WAKE_LOCK_STORAGE_KEY = 'noc.pwa.wakeLockEnabled';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
@@ -128,6 +128,22 @@
       if (parsed.type === 'FeatureCollection' && Array.isArray(parsed.features)) {
         rawList = parsed.features;
         meta = parsed.metadata || {};
+      } else if (Array.isArray(parsed.sessions)) {
+        // NOC Full Backup JSON format: { backupMetadata, sessions: [{ metadata, samples }] }
+        const firstWithSamples =
+          parsed.sessions.find((s) => s && Array.isArray(s.samples) && s.samples.length > 0) ||
+          parsed.sessions[0] ||
+          null;
+        if (firstWithSamples) {
+          rawList = Array.isArray(firstWithSamples.samples) ? firstWithSamples.samples : [];
+          const m = firstWithSamples.metadata || firstWithSamples;
+          meta = {
+            sessionId: m.sessionId || baseName,
+            vehicleId: m.vehicleId || 'BACKUP-JSON',
+            operator: (m.simInfo && m.simInfo.operator) || m.operator || 'Backup',
+            rat: (m.rfSummary && m.rfSummary.rat) || m.rat || '5G/LTE'
+          };
+        }
       } else if (Array.isArray(parsed.samples)) {
         rawList = parsed.samples;
         meta = parsed.meta || parsed.session || parsed;

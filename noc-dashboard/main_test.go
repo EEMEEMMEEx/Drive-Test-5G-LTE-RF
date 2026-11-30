@@ -33,10 +33,11 @@ func TestHandlerServesStaticAndBlocksSensitiveFiles(t *testing.T) {
 	}{
 		{"index", http.MethodGet, "/", http.StatusOK, "NOC REAL-TIME FLEET TELEMETRY CONSOLE"},
 		{"app_js", http.MethodGet, "/app.js", http.StatusOK, "COLORS"},
+		{"backup_export_js", http.MethodGet, "/backup-export.js", http.StatusOK, "NOCBackup"},
 		{"env_js", http.MethodGet, "/env.js", http.StatusOK, "window.ENV"},
 		{"pwa_js", http.MethodGet, "/pwa.js", http.StatusOK, "NOCPwa"},
 		{"manifest", http.MethodGet, "/manifest.webmanifest", http.StatusOK, "window-controls-overlay"},
-		{"sw_js", http.MethodGet, "/sw.js", http.StatusOK, "noc-shell-v1.16.0"},
+		{"sw_js", http.MethodGet, "/sw.js", http.StatusOK, "noc-shell-v1.17.0"},
 		{"offline_html", http.MethodGet, "/offline.html", http.StatusOK, "NOC Dashboard Offline"},
 		{"icon_192", http.MethodGet, "/icons/icon-192.png", http.StatusOK, ""},
 		{"block_dotenv", http.MethodGet, "/.env", http.StatusNotFound, ""},

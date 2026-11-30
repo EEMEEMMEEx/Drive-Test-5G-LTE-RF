@@ -1,13 +1,14 @@
 /**
- * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.16.0
+ * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.17.0
  * Features:
  * 1. 100% Real-Time Live Fleet Telemetry & Multi-SIM RF Inspector
  * 2. Historical Session Playback with Timeline Scrubber & Marker Animation
  * 3. Multi-Vehicle Coverage Heatmap (IDW Spatial Interpolation - RSRP & SINR)
  * 4. PWA 2.0 (Offline Shell & Snapshots, WCO, Wake Lock, Badging, File Handlers)
+ * 5. Read-Only Archive Backup Export (Full JSON & Spreadsheet CSV with Pagination)
  */
 
-const NOC_VERSION = '1.16.0';
+const NOC_VERSION = '1.17.0';
 
 // ---------------------------------------------------------------------------
 // Color Palettes & Thresholds
@@ -83,6 +84,18 @@ const state = {
     metric: 'RSRP', // 'RSRP' | 'SINR'
     opacity: 0.52,
     layer: null
+  },
+
+  // Read-Only Archive Backup Export
+  backup: {
+    isExporting: false,
+    isHydrating: false,
+    scope: 'all', // 'all' | 'filtered' | 'selected'
+    lastFormat: 'json',
+    abortController: null,
+    isPopoverOpen: false,
+    activeTriggerEl: null,
+    localSamplesBySessionId: new Map()
   }
 };
 
@@ -989,33 +1002,37 @@ function renderSessionsArchive(sessionList) {
   const selectedVeh = document.getElementById('session-filter-vehicle')?.value || '';
   const sortMode = document.getElementById('session-sort-select')?.value || 'date-desc';
 
-  let filtered = sessionList.filter(s => {
-    if (selectedVeh && (s.vehicleId || 'DT-UNIT') !== selectedVeh) return false;
-    if (!query) return true;
-    return (s.sessionName || '').toLowerCase().includes(query) ||
-      (s.sessionId || '').toLowerCase().includes(query) ||
-      (s.vehicleId || '').toLowerCase().includes(query) ||
-      (s.operator || '').toLowerCase().includes(query) ||
-      formatRatLabel(s.rat).toLowerCase().includes(query);
-  });
+  const filtered = (window.NOCBackup && typeof window.NOCBackup.filterAndSortSessions === 'function')
+    ? window.NOCBackup.filterAndSortSessions(sessionList, { query, vehicleId: selectedVeh, sortMode })
+    : sessionList.filter(s => {
+        if (selectedVeh && (s.vehicleId || 'DT-UNIT') !== selectedVeh) return false;
+        if (!query) return true;
+        return (s.sessionName || '').toLowerCase().includes(query) ||
+          (s.sessionId || '').toLowerCase().includes(query) ||
+          (s.vehicleId || '').toLowerCase().includes(query) ||
+          (s.operator || '').toLowerCase().includes(query) ||
+          formatRatLabel(s.rat).toLowerCase().includes(query);
+      }).slice().sort((a, b) => {
+        const timeA = a.updatedAt || a.startTime || 0;
+        const timeB = b.updatedAt || b.startTime || 0;
+        const rsrpA = (a.avgRsrp !== undefined && a.avgRsrp !== null && !isNaN(a.avgRsrp)) ? Number(a.avgRsrp) : -999;
+        const rsrpB = (b.avgRsrp !== undefined && b.avgRsrp !== null && !isNaN(b.avgRsrp)) ? Number(b.avgRsrp) : -999;
+        const ptsA = Number(a.sampleCount) || 0;
+        const ptsB = Number(b.sampleCount) || 0;
 
-  filtered = filtered.slice().sort((a, b) => {
-    const timeA = a.updatedAt || a.startTime || 0;
-    const timeB = b.updatedAt || b.startTime || 0;
-    const rsrpA = (a.avgRsrp !== undefined && a.avgRsrp !== null && !isNaN(a.avgRsrp)) ? Number(a.avgRsrp) : -999;
-    const rsrpB = (b.avgRsrp !== undefined && b.avgRsrp !== null && !isNaN(b.avgRsrp)) ? Number(b.avgRsrp) : -999;
-    const ptsA = Number(a.sampleCount) || 0;
-    const ptsB = Number(b.sampleCount) || 0;
+        switch (sortMode) {
+          case 'date-asc': return timeA - timeB;
+          case 'rsrp-desc': return rsrpB - rsrpA;
+          case 'rsrp-asc': return (rsrpA === -999 ? 999 : rsrpA) - (rsrpB === -999 ? 999 : rsrpB);
+          case 'pts-desc': return ptsB - ptsA;
+          case 'date-desc':
+          default: return timeB - timeA;
+        }
+      });
 
-    switch (sortMode) {
-      case 'date-asc': return timeA - timeB;
-      case 'rsrp-desc': return rsrpB - rsrpA;
-      case 'rsrp-asc': return (rsrpA === -999 ? 999 : rsrpA) - (rsrpB === -999 ? 999 : rsrpB);
-      case 'pts-desc': return ptsB - ptsA;
-      case 'date-desc':
-      default: return timeB - timeA;
-    }
-  });
+  if (state.backup && state.backup.isPopoverOpen && typeof refreshBackupPopoverUI === 'function') {
+    refreshBackupPopoverUI();
+  }
 
   if (summaryEl) {
     if (query || selectedVeh) {
@@ -1206,6 +1223,7 @@ function loadLocalSessionFile(extracted) {
   };
 
   state.playback.sessions.set(meta.sessionId, meta);
+  state.backup.localSamplesBySessionId.set(meta.sessionId, points);
   const list = Array.from(state.playback.sessions.values());
   populateVehicleFilterOptions(list);
   populateSessionDropdown(list);
@@ -1666,6 +1684,418 @@ function purgeOfflineVehicles() {
 }
 
 // ---------------------------------------------------------------------------
+// Read-Only Archive Backup Export UI Controller
+// ---------------------------------------------------------------------------
+let fallbackToastTimer = null;
+
+function showNocToast(message, variant = 'info', durationMs = 4500) {
+  if (window.NOCPwa && typeof window.NOCPwa.showToast === 'function') {
+    window.NOCPwa.showToast(message, variant, durationMs);
+    return;
+  }
+  const toastEl = document.getElementById('pwa-toast');
+  const msgEl = document.getElementById('pwa-toast-message');
+  if (!toastEl || !msgEl) return;
+
+  msgEl.textContent = message;
+  toastEl.dataset.variant = variant;
+  toastEl.hidden = false;
+  toastEl.classList.add('visible');
+
+  if (fallbackToastTimer) clearTimeout(fallbackToastTimer);
+  if (durationMs > 0) {
+    fallbackToastTimer = setTimeout(() => {
+      toastEl.classList.remove('visible');
+      setTimeout(() => {
+        if (!toastEl.classList.contains('visible')) toastEl.hidden = true;
+      }, 220);
+    }, durationMs);
+  }
+}
+
+function formatByteSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function getCurrentSessionFilterOptions() {
+  return {
+    query: (document.getElementById('session-search-input')?.value || '').trim(),
+    vehicleId: document.getElementById('session-filter-vehicle')?.value || '',
+    sortMode: document.getElementById('session-sort-select')?.value || 'date-desc',
+    selectedSessionId: state.playback.currentSessionId || null
+  };
+}
+
+function getSortModeLabel(sortMode) {
+  switch (sortMode) {
+    case 'date-asc': return 'Date: Oldest';
+    case 'rsrp-desc': return 'RSRP: Best';
+    case 'rsrp-asc': return 'RSRP: Weakest';
+    case 'pts-desc': return 'Points: Most';
+    case 'date-desc':
+    default: return 'Date: Newest';
+  }
+}
+
+function setBackupScope(scope) {
+  const valid = scope === 'filtered' || scope === 'selected' ? scope : 'all';
+  state.backup.scope = valid;
+  refreshBackupPopoverUI();
+}
+
+function positionBackupPopover(triggerEl) {
+  const popover = document.getElementById('backup-export-popover');
+  if (!popover || !triggerEl) return;
+  if (window.innerWidth <= 768) {
+    popover.style.left = '';
+    popover.style.right = '';
+    popover.style.top = '';
+    return;
+  }
+
+  const rect = triggerEl.getBoundingClientRect();
+  const popWidth = 348;
+  const margin = 12;
+  const top = Math.min(window.innerHeight - 360, rect.bottom + 8);
+  let left = rect.right - popWidth;
+  if (left < margin) left = Math.max(margin, rect.left);
+  if (left + popWidth > window.innerWidth - margin) {
+    left = window.innerWidth - popWidth - margin;
+  }
+
+  popover.style.top = `${Math.max(margin, top)}px`;
+  popover.style.left = `${Math.max(margin, left)}px`;
+  popover.style.right = 'auto';
+}
+
+function refreshBackupPopoverUI() {
+  if (!window.NOCBackup) return;
+
+  const allSessions = Array.from(state.playback.sessions.values());
+  const opts = getCurrentSessionFilterOptions();
+  const allScoped = window.NOCBackup.resolveScopedSessions(allSessions, { ...opts, scope: 'all' });
+  const filteredScoped = window.NOCBackup.resolveScopedSessions(allSessions, { ...opts, scope: 'filtered' });
+  const selectedScoped = window.NOCBackup.resolveScopedSessions(allSessions, { ...opts, scope: 'selected' });
+
+  // Fall back from 'selected' if the selection was cleared
+  if (state.backup.scope === 'selected' && selectedScoped.length === 0) {
+    state.backup.scope = (opts.query || opts.vehicleId) ? 'filtered' : 'all';
+  }
+
+  const countAllEl = document.getElementById('backup-count-all');
+  const countFilteredEl = document.getElementById('backup-count-filtered');
+  const countSelectedEl = document.getElementById('backup-count-selected');
+  const btnScopeSelected = document.getElementById('btn-backup-scope-selected');
+
+  if (countAllEl) countAllEl.textContent = formatCount(allScoped.length);
+  if (countFilteredEl) countFilteredEl.textContent = formatCount(filteredScoped.length);
+  if (countSelectedEl) countSelectedEl.textContent = formatCount(selectedScoped.length);
+  if (btnScopeSelected) {
+    btnScopeSelected.disabled = selectedScoped.length === 0;
+    btnScopeSelected.title = selectedScoped.length > 0
+      ? `Export only selected session (${selectedScoped[0].vehicleId || 'DT-UNIT'} · ${selectedScoped[0].sessionId})`
+      : 'Select a session in Historical Playback to enable';
+  }
+
+  document.querySelectorAll('.backup-scope-btn').forEach((btn) => {
+    const isActive = btn.getAttribute('data-scope') === state.backup.scope;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+  });
+
+  const targetSessions =
+    state.backup.scope === 'selected'
+      ? selectedScoped
+      : state.backup.scope === 'filtered'
+        ? filteredScoped
+        : allScoped;
+
+  const estSamples = targetSessions.reduce((sum, s) => sum + (Number(s.sampleCount) || 0), 0);
+  const summaryEl = document.getElementById('backup-scope-summary');
+  const btnJson = document.getElementById('btn-export-json');
+  const btnCsv = document.getElementById('btn-export-csv');
+  const previewEl = document.getElementById('backup-filename-preview');
+
+  if (previewEl) {
+    previewEl.textContent = window.NOCBackup.formatBackupFilename(state.backup.lastFormat || 'json');
+  }
+
+  const escapeHtml = (str) => String(str || '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  if (state.backup.isHydrating) {
+    if (summaryEl) {
+      summaryEl.innerHTML = '<strong>Loading session archive from Firebase...</strong><span class="backup-summary-note">Read-only GET request in progress.</span>';
+    }
+    if (btnJson) btnJson.disabled = true;
+    if (btnCsv) btnCsv.disabled = true;
+    return;
+  }
+
+  if (summaryEl) {
+    if (allSessions.length === 0) {
+      summaryEl.innerHTML = '<strong>No archived sessions found in Firebase.</strong><span class="backup-summary-note">Record a drive test session or refresh the archive to enable backup export.</span>';
+    } else if (targetSessions.length === 0) {
+      summaryEl.innerHTML = '<strong>0 sessions match the selected scope.</strong><span class="backup-summary-note">Switch to "All" or adjust your vehicle/search filter.</span>';
+    } else {
+      let scopeDesc = '';
+      if (state.backup.scope === 'selected') {
+        const sel = targetSessions[0];
+        scopeDesc = `Exporting selected session <strong>${escapeHtml(sel.vehicleId || 'DT-UNIT')} &middot; ${escapeHtml(sel.sessionId)}</strong> (~${formatCount(estSamples)} pts).`;
+      } else if (state.backup.scope === 'filtered') {
+        const filterParts = [];
+        if (opts.vehicleId) filterParts.push(`Vehicle: ${escapeHtml(opts.vehicleId)}`);
+        if (opts.query) filterParts.push(`Search: "${escapeHtml(opts.query)}"`);
+        const filterSuffix = filterParts.length ? ` (${filterParts.join(', ')})` : ' (no active filter)';
+        scopeDesc = `Exporting <strong>${formatCount(targetSessions.length)} of ${formatCount(allSessions.length)} sessions</strong>${filterSuffix}, ~${formatCount(estSamples)} pts &middot; ${escapeHtml(getSortModeLabel(opts.sortMode))}.`;
+      } else {
+        scopeDesc = `Exporting <strong>all ${formatCount(targetSessions.length)} archived sessions</strong> (~${formatCount(estSamples)} pts) &middot; ${escapeHtml(getSortModeLabel(opts.sortMode))}.`;
+      }
+      summaryEl.innerHTML = `${scopeDesc}<span class="backup-summary-note">Read-only export from Firebase RTDB. Large trails are paginated in batches; no data is modified or deleted.</span>`;
+    }
+  }
+
+  const canExport = !state.backup.isExporting && targetSessions.length > 0;
+  if (btnJson) btnJson.disabled = !canExport;
+  if (btnCsv) btnCsv.disabled = !canExport;
+}
+
+async function hydrateSessionsForBackup() {
+  if (!window.NOCBackup || !state.firebaseUrl) return;
+  if (state.playback.sessions.size > 0 || state.backup.isHydrating) return;
+
+  state.backup.isHydrating = true;
+  refreshBackupPopoverUI();
+
+  try {
+    const list = await window.NOCBackup.fetchSessionIndex({
+      firebaseUrl: state.firebaseUrl,
+      firebaseToken: state.firebaseToken
+    });
+    if (Array.isArray(list) && list.length > 0) {
+      const obj = {};
+      list.forEach((s) => {
+        if (s && s.sessionId) obj[s.sessionId] = s;
+      });
+      populateSessions(obj);
+    }
+  } catch (err) {
+    console.warn('Failed to hydrate sessions for backup:', err);
+    showNocToast(`Could not load session archive: ${err.message || 'Network error'}`, 'error', 5000);
+  } finally {
+    state.backup.isHydrating = false;
+    refreshBackupPopoverUI();
+  }
+}
+
+function openBackupPopover(triggerEl) {
+  if (state.backup.isExporting) {
+    showNocToast('A backup export is already running. Use Cancel on the progress card to stop it.', 'info', 3500);
+    return;
+  }
+
+  const popover = document.getElementById('backup-export-popover');
+  if (!popover) return;
+
+  // Toggle closed if clicking the exact same trigger while already open
+  if (state.backup.isPopoverOpen && state.backup.activeTriggerEl === triggerEl) {
+    closeBackupPopover();
+    return;
+  }
+
+  const opts = getCurrentSessionFilterOptions();
+  if (opts.query || opts.vehicleId) {
+    state.backup.scope = 'filtered';
+  } else {
+    state.backup.scope = 'all';
+  }
+
+  state.backup.isPopoverOpen = true;
+  state.backup.activeTriggerEl = triggerEl || document.getElementById('btn-download-backup');
+
+  popover.hidden = false;
+  positionBackupPopover(state.backup.activeTriggerEl);
+  setBackupTriggerExpanded(true);
+  refreshBackupPopoverUI();
+
+  if (state.playback.sessions.size === 0 && state.firebaseUrl) {
+    hydrateSessionsForBackup();
+  }
+}
+
+function closeBackupPopover() {
+  const popover = document.getElementById('backup-export-popover');
+  if (popover) popover.hidden = true;
+  state.backup.isPopoverOpen = false;
+  state.backup.activeTriggerEl = null;
+  setBackupTriggerExpanded(false);
+}
+
+function setBackupTriggerExpanded(expanded) {
+  const splitGroup = document.getElementById('backup-split-group');
+  const btnMain = document.getElementById('btn-download-backup');
+  const btnCaret = document.getElementById('btn-backup-menu-toggle');
+  const btnArchive = document.getElementById('btn-archive-backup');
+  const val = expanded ? 'true' : 'false';
+
+  if (splitGroup) splitGroup.classList.toggle('open', expanded);
+  if (btnMain) btnMain.setAttribute('aria-expanded', val);
+  if (btnCaret) btnCaret.setAttribute('aria-expanded', val);
+  if (btnArchive) {
+    btnArchive.classList.toggle('open', expanded);
+    btnArchive.setAttribute('aria-expanded', val);
+  }
+}
+
+function setBackupExportingUI(isExporting, format = 'json') {
+  const splitGroup = document.getElementById('backup-split-group');
+  const btnMain = document.getElementById('btn-download-backup');
+  const btnCaret = document.getElementById('btn-backup-menu-toggle');
+  const btnArchive = document.getElementById('btn-archive-backup');
+  const btnLabel = document.getElementById('backup-btn-label');
+  const progressCard = document.getElementById('backup-progress-card');
+  const progressTitle = document.getElementById('backup-progress-title');
+
+  if (splitGroup) splitGroup.classList.toggle('is-exporting', isExporting);
+  if (btnMain) btnMain.disabled = isExporting;
+  if (btnCaret) btnCaret.disabled = isExporting;
+  if (btnArchive) btnArchive.disabled = isExporting;
+  if (btnLabel) btnLabel.textContent = isExporting ? 'EXPORTING...' : 'DOWNLOAD BACKUP';
+
+  if (progressCard) {
+    progressCard.hidden = !isExporting;
+  }
+  if (progressTitle && isExporting) {
+    progressTitle.textContent = `EXPORTING ${String(format).toUpperCase()} BACKUP`;
+  }
+}
+
+function updateBackupProgressUI(info) {
+  const fillEl = document.getElementById('backup-progress-fill');
+  const trackEl = document.getElementById('backup-progress-track');
+  const detailEl = document.getElementById('backup-progress-detail');
+  const pctEl = document.getElementById('backup-progress-pct');
+
+  const total = Math.max(1, Number(info.totalSessions) || 1);
+  const completed = Math.min(total, Number(info.completedSessions) || 0);
+  const rawPct = info.phase === 'serializing' ? 96 : Math.round((completed / total) * 92);
+  const pct = Math.max(2, Math.min(100, rawPct));
+
+  if (fillEl) fillEl.style.width = `${pct}%`;
+  if (trackEl) trackEl.setAttribute('aria-valuenow', String(pct));
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  if (detailEl) {
+    if (info.phase === 'serializing') {
+      detailEl.textContent = `Building file (${formatCount(info.samplesCollected)} pts)...`;
+    } else {
+      const failNote = info.failedCount > 0 ? ` · ${info.failedCount} failed` : '';
+      detailEl.textContent = `${formatCount(completed)} / ${formatCount(total)} sessions · ${formatCount(info.samplesCollected)} pts${failNote}`;
+    }
+  }
+}
+
+async function startBackupDownload(format = 'json') {
+  if (!window.NOCBackup) {
+    showNocToast('Backup module failed to initialize.', 'error', 5000);
+    return;
+  }
+  if (state.backup.isExporting) return;
+
+  if (!state.firebaseUrl && state.backup.localSamplesBySessionId.size === 0) {
+    showNocToast('Firebase Database URL is not configured in env.js.', 'error', 5000);
+    return;
+  }
+
+  state.backup.lastFormat = format;
+  closeBackupPopover();
+
+  const opts = getCurrentSessionFilterOptions();
+  let allSessions = Array.from(state.playback.sessions.values());
+
+  const abortController = new AbortController();
+  state.backup.isExporting = true;
+  state.backup.abortController = abortController;
+  setBackupExportingUI(true, format);
+  updateBackupProgressUI({ phase: 'fetching', completedSessions: 0, totalSessions: Math.max(1, allSessions.length), samplesCollected: 0, failedCount: 0 });
+
+  try {
+    // Hydrate session index from Firebase if needed (e.g. triggered directly from Live Fleet mode)
+    if (allSessions.length === 0 && state.firebaseUrl) {
+      const fetched = await window.NOCBackup.fetchSessionIndex({
+        firebaseUrl: state.firebaseUrl,
+        firebaseToken: state.firebaseToken,
+        signal: abortController.signal
+      });
+      if (fetched.length > 0) {
+        const obj = {};
+        fetched.forEach((s) => {
+          if (s && s.sessionId) obj[s.sessionId] = s;
+        });
+        populateSessions(obj);
+        allSessions = Array.from(state.playback.sessions.values());
+      }
+    }
+
+    const targetSessions = window.NOCBackup.resolveScopedSessions(allSessions, {
+      ...opts,
+      scope: state.backup.scope
+    });
+
+    if (targetSessions.length === 0) {
+      showNocToast('No archived sessions match the selected backup scope.', 'warn', 4500);
+      return;
+    }
+
+    const result = await window.NOCBackup.runBackupExport({
+      format,
+      sessions: targetSessions,
+      scope: state.backup.scope,
+      vehicleId: opts.vehicleId,
+      query: opts.query,
+      sortMode: opts.sortMode,
+      selectedSessionId: opts.selectedSessionId,
+      consoleVersion: NOC_VERSION,
+      firebaseUrl: state.firebaseUrl,
+      firebaseToken: state.firebaseToken,
+      localSamplesBySessionId: state.backup.localSamplesBySessionId,
+      signal: abortController.signal,
+      onProgress: updateBackupProgressUI
+    });
+
+    if (result.failedSessions.length > 0) {
+      showNocToast(
+        `Exported ${formatCount(result.exportedSessions)}/${formatCount(result.requestedSessions)} sessions (${result.failedSessions.length} failed) · ${result.filename}`,
+        'warn',
+        6500
+      );
+    } else {
+      showNocToast(
+        `Backup downloaded: ${result.filename} (${formatCount(result.exportedSessions)} sessions, ${formatCount(result.totalSamples)} pts, ${formatByteSize(result.sizeBytes)})`,
+        'success',
+        6000
+      );
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      showNocToast('Backup export cancelled.', 'info', 3200);
+    } else if (err && err.code === 'EMPTY_SCOPE') {
+      showNocToast(err.message, 'warn', 4500);
+    } else {
+      console.error('Backup export failed:', err);
+      showNocToast(`Backup failed: ${err && err.message ? err.message : 'Unable to fetch Firebase data'}`, 'error', 6500);
+    }
+  } finally {
+    state.backup.isExporting = false;
+    state.backup.abortController = null;
+    setBackupExportingUI(false, format);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Mobile Navigation Setup
 // ---------------------------------------------------------------------------
 function initMobileNav() {
@@ -1912,8 +2342,97 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchSessions();
   });
 
+  // Read-Only Archive Backup Export Controls
+  const btnDownloadBackup = document.getElementById('btn-download-backup');
+  const btnBackupCaret = document.getElementById('btn-backup-menu-toggle');
+  const btnArchiveBackup = document.getElementById('btn-archive-backup');
+  const backupPopover = document.getElementById('backup-export-popover');
+  const btnBackupClose = document.getElementById('btn-backup-popover-close');
+  const btnExportJson = document.getElementById('btn-export-json');
+  const btnExportCsv = document.getElementById('btn-export-csv');
+  const btnBackupCancel = document.getElementById('btn-backup-cancel');
+
+  if (btnDownloadBackup) {
+    btnDownloadBackup.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openBackupPopover(btnDownloadBackup);
+    });
+  }
+  if (btnBackupCaret) {
+    btnBackupCaret.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openBackupPopover(btnDownloadBackup || btnBackupCaret);
+    });
+  }
+  if (btnArchiveBackup) {
+    btnArchiveBackup.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openBackupPopover(btnArchiveBackup);
+    });
+  }
+  if (btnBackupClose) {
+    btnBackupClose.addEventListener('click', () => closeBackupPopover());
+  }
+
+  document.querySelectorAll('.backup-scope-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const scope = btn.getAttribute('data-scope');
+      if (scope) setBackupScope(scope);
+    });
+  });
+
+  if (btnExportJson) {
+    btnExportJson.addEventListener('mouseenter', () => {
+      state.backup.lastFormat = 'json';
+      const prev = document.getElementById('backup-filename-preview');
+      if (prev && window.NOCBackup) prev.textContent = window.NOCBackup.formatBackupFilename('json');
+    });
+    btnExportJson.addEventListener('click', () => startBackupDownload('json'));
+  }
+
+  if (btnExportCsv) {
+    btnExportCsv.addEventListener('mouseenter', () => {
+      state.backup.lastFormat = 'csv';
+      const prev = document.getElementById('backup-filename-preview');
+      if (prev && window.NOCBackup) prev.textContent = window.NOCBackup.formatBackupFilename('csv');
+    });
+    btnExportCsv.addEventListener('click', () => startBackupDownload('csv'));
+  }
+
+  if (btnBackupCancel) {
+    btnBackupCancel.addEventListener('click', () => {
+      if (state.backup.abortController) {
+        state.backup.abortController.abort();
+      }
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!state.backup.isPopoverOpen || !backupPopover) return;
+    const target = e.target;
+    if (
+      backupPopover.contains(target) ||
+      (btnDownloadBackup && btnDownloadBackup.contains(target)) ||
+      (btnBackupCaret && btnBackupCaret.contains(target)) ||
+      (btnArchiveBackup && btnArchiveBackup.contains(target))
+    ) {
+      return;
+    }
+    closeBackupPopover();
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.backup.isPopoverOpen && state.backup.activeTriggerEl) {
+      positionBackupPopover(state.backup.activeTriggerEl);
+    }
+  });
+
   // Keyboard Accessibility & Playback Shortcuts
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.backup.isPopoverOpen) {
+      closeBackupPopover();
+      return;
+    }
     if (e.key === 'Escape' && purgeModal && purgeModal.style.display !== 'none') {
       closePurgeModal();
       return;

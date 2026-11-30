@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.16.0</title>
+  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.17.0</title>
   <meta name="description" content="Real-time 5G NR / LTE Live Fleet Telemetry Console with Dual-SIM RF Inspector, Historical Session Playback, and IDW Coverage Heatmap.">
   <meta name="theme-color" content="#0b1120">
   <meta name="color-scheme" content="dark">
@@ -36,7 +36,7 @@
         <div class="radar-pulse" aria-hidden="true"></div>
         <div class="brand-text">
           <h1>DRIVE TEST LTE / 5G</h1>
-          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.16.0</span>
+          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.17.0</span>
         </div>
       </div>
 
@@ -214,6 +214,22 @@
               <button type="button" id="btn-refresh-sessions-list" class="btn-icon" title="Refresh session list from Firebase" aria-label="Refresh session list from Firebase">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
               </button>
+              <button
+                type="button"
+                id="btn-archive-backup"
+                class="btn-icon btn-icon--backup"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                aria-controls="backup-export-popover"
+                title="Download read-only backup of archived sessions (JSON or CSV)"
+                aria-label="Download backup of archived sessions"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+              </button>
             </div>
             <div class="session-filter-row">
               <select id="session-filter-vehicle" class="session-filter-select" aria-label="Filter sessions by vehicle">
@@ -318,6 +334,41 @@
             <button type="button" id="btn-clear-trails" class="map-btn" title="Clear breadcrumb trails on map">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14s1.5-2 4-2 4 2 6 2 4-2 6-2"/><path d="M4 20s1.5-2 4-2 4 2 6 2 4-2 6-2"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
               <span>CLEAR TRAILS</span>
+            </button>
+          </div>
+
+          <!-- Read-Only Backup Export Split Button -->
+          <div class="toolbar-group backup-split-group" id="backup-split-group">
+            <button
+              type="button"
+              id="btn-download-backup"
+              class="map-btn map-btn-backup"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="backup-export-popover"
+              title="Download read-only backup of archived sessions from Firebase (JSON or CSV; never modifies or deletes data)"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span id="backup-btn-label">DOWNLOAD BACKUP</span>
+            </button>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              id="btn-backup-menu-toggle"
+              class="map-btn map-btn-backup-caret"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="backup-export-popover"
+              title="Choose backup scope (All / Filtered / Selected) and format (JSON / CSV)"
+              aria-label="Open backup format and scope options"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
             </button>
           </div>
 
@@ -582,12 +633,116 @@
     </div>
   </div>
 
+  <!-- Read-Only Backup Export Popover (Scope, Format & Confirmation Summary) -->
+  <div
+    class="backup-popover"
+    id="backup-export-popover"
+    hidden
+    role="dialog"
+    aria-modal="false"
+    aria-labelledby="backup-popover-title"
+    aria-describedby="backup-scope-summary"
+  >
+    <div class="backup-popover-header">
+      <div class="backup-popover-title-wrap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <h3 id="backup-popover-title">ARCHIVE BACKUP EXPORT</h3>
+      </div>
+      <span class="backup-readonly-pill" title="Strictly read-only GET requests; never deletes or alters Firebase data">READ-ONLY</span>
+    </div>
+
+    <div class="backup-section">
+      <span class="backup-section-label">EXPORT SCOPE</span>
+      <div class="backup-scope-group" role="radiogroup" aria-label="Backup export scope">
+        <button type="button" class="backup-scope-btn active" id="btn-backup-scope-all" data-scope="all" role="radio" aria-checked="true">
+          <span>All</span>
+          <span class="backup-scope-count" id="backup-count-all">0</span>
+        </button>
+        <button type="button" class="backup-scope-btn" id="btn-backup-scope-filtered" data-scope="filtered" role="radio" aria-checked="false">
+          <span>Filtered</span>
+          <span class="backup-scope-count" id="backup-count-filtered">0</span>
+        </button>
+        <button type="button" class="backup-scope-btn" id="btn-backup-scope-selected" data-scope="selected" role="radio" aria-checked="false" disabled>
+          <span>Selected</span>
+          <span class="backup-scope-count" id="backup-count-selected">0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="backup-summary-box" id="backup-scope-summary" aria-live="polite">
+      Ready to export archived sessions from Firebase RTDB. No data will be modified or deleted.
+    </div>
+
+    <div class="backup-section">
+      <span class="backup-section-label">DOWNLOAD FORMAT</span>
+      <div class="backup-format-actions">
+        <button type="button" class="backup-format-btn backup-format-btn--json" id="btn-export-json">
+          <div class="backup-format-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="14" y2="17"/>
+            </svg>
+          </div>
+          <div class="backup-format-meta">
+            <span class="backup-format-title">Full JSON Backup (.json)</span>
+            <span class="backup-format-desc">Session metadata, Dual-SIM RF, PCI/NCI, GPS &amp; every sample point</span>
+          </div>
+        </button>
+
+        <button type="button" class="backup-format-btn backup-format-btn--csv" id="btn-export-csv">
+          <div class="backup-format-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+              <line x1="3" y1="9" x2="21" y2="9"/>
+              <line x1="3" y1="15" x2="21" y2="15"/>
+              <line x1="9" y1="3" x2="9" y2="21"/>
+            </svg>
+          </div>
+          <div class="backup-format-meta">
+            <span class="backup-format-title">Spreadsheet CSV (.csv)</span>
+            <span class="backup-format-desc">Flat UTF-8 table ready for Excel, Google Sheets &amp; GIS tools</span>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <div class="backup-popover-footer">
+      <span class="backup-filename-preview" id="backup-filename-preview" title="Export filename pattern">drive-test-backup_YYYY-MM-DD_HH-mm.json</span>
+      <button type="button" class="backup-close-link" id="btn-backup-popover-close">Close</button>
+    </div>
+  </div>
+
+  <!-- Non-Blocking Backup Progress Indicator -->
+  <div class="backup-progress-card" id="backup-progress-card" hidden role="status" aria-live="polite" aria-label="Backup export progress">
+    <div class="backup-progress-top">
+      <div class="backup-progress-title-wrap">
+        <span class="backup-spinner" aria-hidden="true"></span>
+        <span class="backup-progress-title" id="backup-progress-title">EXPORTING BACKUP</span>
+      </div>
+      <button type="button" class="backup-cancel-btn" id="btn-backup-cancel" title="Cancel ongoing backup download">CANCEL</button>
+    </div>
+    <div class="backup-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="backup-progress-track">
+      <div class="backup-progress-fill" id="backup-progress-fill" style="width: 0%;"></div>
+    </div>
+    <div class="backup-progress-meta">
+      <span id="backup-progress-detail">Preparing session index...</span>
+      <span class="backup-progress-pct" id="backup-progress-pct">0%</span>
+    </div>
+  </div>
+
   <div class="pwa-toast" id="pwa-toast" hidden role="status" aria-live="polite" data-variant="info">
     <span id="pwa-toast-message"></span>
   </div>
 
   <script src="env.js"></script>
   <script src="rf-heatmap.js"></script>
+  <script src="backup-export.js"></script>
   <script src="pwa.js"></script>
   <script src="app.js"></script>
 </body>
