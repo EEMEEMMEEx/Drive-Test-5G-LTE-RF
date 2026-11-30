@@ -34,6 +34,11 @@ func TestHandlerServesStaticAndBlocksSensitiveFiles(t *testing.T) {
 		{"index", http.MethodGet, "/", http.StatusOK, "NOC REAL-TIME FLEET TELEMETRY CONSOLE"},
 		{"app_js", http.MethodGet, "/app.js", http.StatusOK, "COLORS"},
 		{"env_js", http.MethodGet, "/env.js", http.StatusOK, "window.ENV"},
+		{"pwa_js", http.MethodGet, "/pwa.js", http.StatusOK, "NOCPwa"},
+		{"manifest", http.MethodGet, "/manifest.webmanifest", http.StatusOK, "window-controls-overlay"},
+		{"sw_js", http.MethodGet, "/sw.js", http.StatusOK, "noc-shell-v1.16.0"},
+		{"offline_html", http.MethodGet, "/offline.html", http.StatusOK, "NOC Dashboard Offline"},
+		{"icon_192", http.MethodGet, "/icons/icon-192.png", http.StatusOK, ""},
 		{"block_dotenv", http.MethodGet, "/.env", http.StatusNotFound, ""},
 		{"block_nested_dotenv", http.MethodGet, "/sub/.env", http.StatusNotFound, ""},
 		{"block_go_src", http.MethodGet, "/main.go", http.StatusNotFound, ""},
@@ -53,6 +58,16 @@ func TestHandlerServesStaticAndBlocksSensitiveFiles(t *testing.T) {
 			if tc.wantStatus == http.StatusOK {
 				if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
 					t.Fatalf("Cache-Control=%q, want no-store", cc)
+				}
+				if tc.path == "/manifest.webmanifest" {
+					if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "application/manifest+json") {
+						t.Fatalf("manifest Content-Type=%q, want application/manifest+json", ct)
+					}
+				}
+				if tc.path == "/sw.js" {
+					if swa := rec.Header().Get("Service-Worker-Allowed"); swa != "/" {
+						t.Fatalf("Service-Worker-Allowed=%q, want /", swa)
+					}
 				}
 			}
 			if tc.wantSubstr != "" && !strings.Contains(rec.Body.String(), tc.wantSubstr) {

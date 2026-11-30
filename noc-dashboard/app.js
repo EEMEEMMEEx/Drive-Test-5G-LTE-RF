@@ -1,10 +1,13 @@
 /**
- * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.15.0
+ * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.16.0
  * Features:
  * 1. 100% Real-Time Live Fleet Telemetry & Multi-SIM RF Inspector
  * 2. Historical Session Playback with Timeline Scrubber & Marker Animation
  * 3. Multi-Vehicle Coverage Heatmap (IDW Spatial Interpolation - RSRP & SINR)
+ * 4. PWA 2.0 (Offline Shell & Snapshots, WCO, Wake Lock, Badging, File Handlers)
  */
+
+const NOC_VERSION = '1.16.0';
 
 // ---------------------------------------------------------------------------
 // Color Palettes & Thresholds
@@ -556,6 +559,9 @@ function clearFleet() {
   renderVehicleRoster();
   resetInspector();
   if (state.heatmap.enabled) updateHeatmapData();
+  if (window.NOCPwa && typeof window.NOCPwa.setAnomalyBadge === 'function') {
+    window.NOCPwa.setAnomalyBadge(0);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -783,6 +789,9 @@ function addAlert(alert) {
 
   document.getElementById('kpi-alert-count').textContent = state.alerts.length;
   document.getElementById('alerts-count-badge').textContent = `${state.alerts.length} ALERTS`;
+  if (window.NOCPwa && typeof window.NOCPwa.setAnomalyBadge === 'function') {
+    window.NOCPwa.setAnomalyBadge(state.alerts.length);
+  }
 
   renderAlerts();
 }
@@ -1095,6 +1104,119 @@ function populateSessionDropdown(sessionList) {
   }
 }
 
+function applyPlaybackSamples(sessionId, points, sessionMeta = {}) {
+  const sessionNameEl = document.getElementById('scrubber-session-name');
+  state.playback.currentSessionId = sessionId;
+  state.playback.samples = points;
+  state.playback.currentIndex = 0;
+
+  const sessionTitle = `${sessionMeta.vehicleId || 'DT-UNIT'} • ${sessionId}`;
+  sessionNameEl.textContent = sessionTitle;
+  sessionNameEl.title = `${sessionTitle} (${formatCount(points.length)} pts)`;
+
+  // Setup Scrubber Slider
+  const scrubber = document.getElementById('playback-scrubber');
+  scrubber.min = 0;
+  scrubber.max = Math.max(0, points.length - 1);
+  scrubber.value = 0;
+  scrubber.style.setProperty('--progress', '0%');
+  scrubber.disabled = false;
+
+  // Draw Full Route Background Polyline + High-Contrast Casing
+  if (state.playback.fullPolyline) {
+    map.removeLayer(state.playback.fullPolyline);
+  }
+  if (state.playback.playedCasing) {
+    map.removeLayer(state.playback.playedCasing);
+  }
+  if (state.playback.playedPolyline) {
+    map.removeLayer(state.playback.playedPolyline);
+  }
+
+  const allCoords = points.map(p => [p.lat, p.lon]);
+  state.playback.fullPolyline = L.polyline(allCoords, {
+    color: '#cbd5e1',
+    weight: 3.5,
+    opacity: 0.5,
+    dashArray: '6, 8'
+  }).addTo(map);
+
+  state.playback.playedCasing = L.polyline([[points[0].lat, points[0].lon]], {
+    color: '#070b14',
+    weight: 8,
+    opacity: 0.85,
+    lineCap: 'round',
+    lineJoin: 'round'
+  }).addTo(map);
+
+  state.playback.playedPolyline = L.polyline([[points[0].lat, points[0].lon]], {
+    color: getRsrpColor(points[0].rsrp),
+    weight: 4.5,
+    opacity: 1,
+    lineCap: 'round',
+    lineJoin: 'round'
+  }).addTo(map);
+
+  // Fit Map to Trail
+  map.fitBounds(L.latLngBounds(allCoords), { padding: [50, 50] });
+
+  // Create / Move Playback Marker
+  if (!state.playback.marker) {
+    state.playback.marker = L.marker([points[0].lat, points[0].lon], {
+      icon: createPlaybackMarkerIcon(sessionMeta.vehicleId || 'PLAYBACK', 0, points[0].rsrp),
+      zIndexOffset: 1200
+    }).addTo(map);
+  } else {
+    state.playback.marker.setLatLng([points[0].lat, points[0].lon]);
+    state.playback.marker.setIcon(createPlaybackMarkerIcon(sessionMeta.vehicleId || 'PLAYBACK', 0, points[0].rsrp));
+    if (!map.hasLayer(state.playback.marker)) {
+      state.playback.marker.addTo(map);
+    }
+  }
+
+  renderPlaybackStep(0);
+
+  if (state.heatmap.enabled) {
+    updateHeatmapData();
+  }
+}
+
+function loadLocalSessionFile(extracted) {
+  if (!extracted || !Array.isArray(extracted.samples) || extracted.samples.length === 0) return;
+
+  if (state.mode !== 'PLAYBACK') {
+    setMode('PLAYBACK');
+  }
+  pausePlayback();
+
+  const points = extracted.samples;
+  const avgRsrp = Math.round(
+    points.reduce((sum, p) => sum + (Number.isFinite(Number(p.rsrp)) ? Number(p.rsrp) : -100), 0) / points.length
+  );
+  const meta = {
+    sessionId: extracted.sessionId,
+    vehicleId: extracted.vehicleId || 'LOCAL-JSON',
+    startTime: points[0].ts || Date.now(),
+    updatedAt: points[points.length - 1].ts || Date.now(),
+    sampleCount: points.length,
+    operator: extracted.operator || 'Imported',
+    rat: extracted.rat || '5G/LTE',
+    avgRsrp,
+    isRecording: false
+  };
+
+  state.playback.sessions.set(meta.sessionId, meta);
+  const list = Array.from(state.playback.sessions.values());
+  populateVehicleFilterOptions(list);
+  populateSessionDropdown(list);
+  renderSessionsArchive(list);
+
+  const select = document.getElementById('playback-session-select');
+  if (select) select.value = meta.sessionId;
+
+  applyPlaybackSamples(meta.sessionId, points, meta);
+}
+
 function loadSession(sessionId) {
   if (!sessionId) return;
 
@@ -1129,79 +1251,8 @@ function loadSession(sessionId) {
         return;
       }
 
-      state.playback.samples = points;
-      state.playback.currentIndex = 0;
-
       const sessionMeta = state.playback.sessions.get(sessionId) || {};
-      const sessionTitle = `${sessionMeta.vehicleId || 'DT-UNIT'} • ${sessionId}`;
-      sessionNameEl.textContent = sessionTitle;
-      sessionNameEl.title = `${sessionTitle} (${formatCount(points.length)} pts)`;
-
-      // Setup Scrubber Slider
-      const scrubber = document.getElementById('playback-scrubber');
-      scrubber.min = 0;
-      scrubber.max = Math.max(0, points.length - 1);
-      scrubber.value = 0;
-      scrubber.style.setProperty('--progress', '0%');
-      scrubber.disabled = false;
-
-      // Draw Full Route Background Polyline + High-Contrast Casing
-      if (state.playback.fullPolyline) {
-        map.removeLayer(state.playback.fullPolyline);
-      }
-      if (state.playback.playedCasing) {
-        map.removeLayer(state.playback.playedCasing);
-      }
-      if (state.playback.playedPolyline) {
-        map.removeLayer(state.playback.playedPolyline);
-      }
-
-      const allCoords = points.map(p => [p.lat, p.lon]);
-      state.playback.fullPolyline = L.polyline(allCoords, {
-        color: '#cbd5e1',
-        weight: 3.5,
-        opacity: 0.5,
-        dashArray: '6, 8'
-      }).addTo(map);
-
-      state.playback.playedCasing = L.polyline([[points[0].lat, points[0].lon]], {
-        color: '#070b14',
-        weight: 8,
-        opacity: 0.85,
-        lineCap: 'round',
-        lineJoin: 'round'
-      }).addTo(map);
-
-      state.playback.playedPolyline = L.polyline([[points[0].lat, points[0].lon]], {
-        color: getRsrpColor(points[0].rsrp),
-        weight: 4.5,
-        opacity: 1,
-        lineCap: 'round',
-        lineJoin: 'round'
-      }).addTo(map);
-
-      // Fit Map to Trail
-      map.fitBounds(L.latLngBounds(allCoords), { padding: [50, 50] });
-
-      // Create / Move Playback Marker
-      if (!state.playback.marker) {
-        state.playback.marker = L.marker([points[0].lat, points[0].lon], {
-          icon: createPlaybackMarkerIcon(sessionMeta.vehicleId || 'PLAYBACK', 0, points[0].rsrp),
-          zIndexOffset: 1200
-        }).addTo(map);
-      } else {
-        state.playback.marker.setLatLng([points[0].lat, points[0].lon]);
-        state.playback.marker.setIcon(createPlaybackMarkerIcon(sessionMeta.vehicleId || 'PLAYBACK', 0, points[0].rsrp));
-        if (!map.hasLayer(state.playback.marker)) {
-          state.playback.marker.addTo(map);
-        }
-      }
-
-      renderPlaybackStep(0);
-
-      if (state.heatmap.enabled) {
-        updateHeatmapData();
-      }
+      applyPlaybackSamples(sessionId, points, sessionMeta);
     })
     .catch(err => {
       console.error('Failed to load session trail:', err);
@@ -1495,6 +1546,13 @@ function syncLiveFleet(liveData) {
   }
 }
 
+function setSyncSourceStatus(label, colorClass) {
+  const el = document.getElementById('kpi-sync-mode');
+  if (!el) return;
+  el.textContent = label;
+  el.className = `kpi-value ${colorClass}`;
+}
+
 function connectFirebase(url, token) {
   const cleanUrl = (url || '').trim().replace(/\/+$/, '').replace(/\.json$/, '');
   if (!cleanUrl.startsWith('http')) {
@@ -1506,16 +1564,47 @@ function connectFirebase(url, token) {
   state.firebaseToken = token || '';
   const authParam = token ? `?auth=${token.trim()}` : '';
 
+  const startLivePolling = () => {
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollTimer = setInterval(() => {
+      if (state.mode !== 'LIVE') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setSyncSourceStatus('OFFLINE · CACHED', 'text-amber');
+        return;
+      }
+      fetch(`${cleanUrl}/fleet/vehicles.json${authParam}`)
+        .then(res => {
+          const fromCache = res.headers && res.headers.get('X-NOC-Cache') === 'HIT';
+          return res.json().then(liveData => ({ liveData, fromCache }));
+        })
+        .then(({ liveData, fromCache }) => {
+          setSyncSourceStatus(fromCache ? 'OFFLINE · CACHED' : 'FIREBASE LIVE', fromCache ? 'text-amber' : 'text-emerald');
+          syncLiveFleet(liveData);
+        })
+        .catch(e => {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            setSyncSourceStatus('OFFLINE · CACHED', 'text-amber');
+          } else {
+            console.warn('Firebase live poll warning:', e);
+          }
+        });
+    }, 1500);
+  };
+
   fetch(`${cleanUrl}/fleet/vehicles.json${authParam}`)
     .then(res => {
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-      return res.json();
+      const fromCache = res.headers && res.headers.get('X-NOC-Cache') === 'HIT';
+      return res.json().then(data => ({ data, fromCache }));
     })
-    .then(data => {
+    .then(({ data, fromCache }) => {
       if (data && data.error) throw new Error(data.error);
 
-      document.getElementById('kpi-sync-mode').textContent = 'FIREBASE LIVE';
-      document.getElementById('kpi-sync-mode').className = 'kpi-value text-emerald';
+      if (fromCache || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        setSyncSourceStatus('OFFLINE · CACHED', 'text-amber');
+      } else {
+        setSyncSourceStatus('FIREBASE LIVE', 'text-emerald');
+      }
 
       syncLiveFleet(data);
 
@@ -1524,20 +1613,16 @@ function connectFirebase(url, token) {
         map.panTo([first.data.lat, first.data.lon]);
       }
 
-      if (state.pollTimer) clearInterval(state.pollTimer);
-      state.pollTimer = setInterval(() => {
-        if (state.mode === 'LIVE') {
-          fetch(`${cleanUrl}/fleet/vehicles.json${authParam}`)
-            .then(res => res.json())
-            .then(liveData => syncLiveFleet(liveData))
-            .catch(e => console.warn('Firebase live poll warning:', e));
-        }
-      }, 1500);
+      startLivePolling();
     })
     .catch(err => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setSyncSourceStatus('OFFLINE · CACHED', 'text-amber');
+        startLivePolling();
+        return;
+      }
       console.error('Firebase connection error:', err);
-      document.getElementById('kpi-sync-mode').textContent = 'FIREBASE ERROR';
-      document.getElementById('kpi-sync-mode').className = 'kpi-value text-rose';
+      setSyncSourceStatus('FIREBASE ERROR', 'text-rose');
       const listEl = document.getElementById('vehicle-list');
       listEl.innerHTML = `
         <div class="empty-state" style="padding: 20px 12px; color: #f87171;">
@@ -1850,4 +1935,26 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   });
+
+  // PWA 2.0 Runtime Integration (Service Worker, Install, Wake Lock, WCO, Launch Queue, File Handler)
+  if (window.NOCPwa && typeof window.NOCPwa.init === 'function') {
+    window.NOCPwa.init({
+      setMode,
+      toggleHeatmap,
+      loadSession,
+      selectVehicle,
+      loadLocalSessionFile,
+      onNetworkChange: (online) => {
+        if (online) {
+          setSyncSourceStatus('FIREBASE LIVE', 'text-emerald');
+          if (state.firebaseUrl) {
+            connectFirebase(state.firebaseUrl, state.firebaseToken);
+            if (state.mode === 'PLAYBACK') fetchSessions();
+          }
+        } else {
+          setSyncSourceStatus('OFFLINE · CACHED', 'text-amber');
+        }
+      }
+    });
+  }
 });

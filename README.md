@@ -1,6 +1,6 @@
 # Drive Test LTE / 5G — RF Field Suite & Live Fleet NOC
 
-ชุดเครื่องมือทดสอบสัญญาณโครงข่ายมือถือ **5G NR (SA/NSA) / LTE** แบบครบวงจร ประกอบด้วยแอป Android Native (`v1.13.16`), ศูนย์ควบคุม **Live Fleet NOC Dashboard** (`v1.15.0`), **Cloudflare Worker** สำหรับอัปโหลดไฟล์ขึ้น Google Drive ฝั่ง server และ **Firebase Realtime Database** สำหรับซิงก์ข้อมูล Telemetry แบบ Real-Time
+ชุดเครื่องมือทดสอบสัญญาณโครงข่ายมือถือ **5G NR (SA/NSA) / LTE** แบบครบวงจร ประกอบด้วยแอป Android Native (`v1.13.16`), ศูนย์ควบคุม **Live Fleet NOC Dashboard** (`v1.16.0`), **Cloudflare Worker** สำหรับอัปโหลดไฟล์ขึ้น Google Drive ฝั่ง server และ **Firebase Realtime Database** สำหรับซิงก์ข้อมูล Telemetry แบบ Real-Time
 
 - **Repository:** [https://github.com/EEMEEMMEEx/Drive-Test-5G-LTE-RF](https://github.com/EEMEEMMEEx/Drive-Test-5G-LTE-RF)
 - **GitHub Pages Landing Page:** [https://EEMEEMMEEx.github.io/Drive-Test-5G-LTE-RF/](https://EEMEEMMEEx.github.io/Drive-Test-5G-LTE-RF/)
@@ -13,11 +13,11 @@
 | Path | รายละเอียด |
 | --- | --- |
 | `android-native/` | แอป Android Native (Kotlin + Jetpack Compose, `com.drivetest.lte5g`, `v1.13.16` / `versionCode 60`) |
-| `noc-dashboard/` | Live Fleet NOC Console (`v1.15.0`) — Leaflet GIS, Historical Playback, IDW RF Heatmap และ Go local dev server |
-| `worker/` | Cloudflare Worker (`drive-upload.js`) สำหรับ proxy `POST /api/drive-upload` และเสิร์ฟไฟล์ static ของ NOC |
+| `noc-dashboard/` | Live Fleet NOC Console (`v1.16.0`) — PWA 2.0, Leaflet GIS, Historical Playback, IDW RF Heatmap และ Go local dev server |
+| `worker/` | Cloudflare Worker (`drive-upload.js`) สำหรับ proxy `POST /api/drive-upload` และเสิร์ฟไฟล์ static + PWA headers ของ NOC |
 | `firebase/` | กฎความปลอดภัยและ index ของ Firebase Realtime Database (`database.rules.json`) |
 | `docs/` | GitHub Pages (`index.html`), รายงานวิเคราะห์ และ Runbook ด้าน Release / Security |
-| `scripts/` | สคริปต์เสริม (`convert_trails.py`, `extract_apk_details.py`, `generate-pwa-icons.mjs`) |
+| `scripts/` | สคริปต์เสริม (`convert_trails.py`, `extract_apk_details.py`, `generate-pwa-icons.mjs`, `generate-noc-pwa-assets.mjs`) |
 | `designs/` | ไฟล์ออกแบบ UI (`dashboard.figcraft`) |
 
 ---
@@ -44,7 +44,9 @@
   - **Sideload build:** ตรวจสอบและติดตั้งอัปเดตจาก GitHub Releases ผ่าน Android `PackageInstaller` พร้อมตรวจสอบ **SHA-256** ก่อนติดตั้ง (ซ่อน UI ของ Play Store อัตโนมัติ)
   - **Google Play build:** รองรับ Google Play In-App Updates (`app-update-ktx`)
 
-### 2. Live Fleet NOC Dashboard (`noc-dashboard/` · `v1.15.0`)
+### 2. Live Fleet NOC Dashboard (`noc-dashboard/` · `v1.16.0`)
+
+- **PWA 2.0 Ready:** ติดตั้งเป็นแอปเดสก์ท็อป/มือถือได้ (Richer Install UI, Window Controls Overlay, Safe-Area Insets), ทำงานออฟไลน์ด้วย Service Worker (`sw.js` + Map Tile & Firebase Snapshot Cache), Screen Wake Lock (`AWAKE`), App Badging แสดงจำนวน RF Anomalies, App Shortcuts, Launch Queue และเปิดไฟล์ `.json` เข้าโหมด Playback ได้โดยตรง
 
 - แผนที่ Dark NOC (OpenStreetMap + Leaflet 1.9.4) แสดงตำแหน่งรถที่กำลังบันทึกสดทุกคันพร้อมทิศทางหัวรถและเส้นทางสีตามเกณฑ์ RSRP 5 ระดับ
 - **Historical Session Playback:** ค้นหา กรองตามรถ เรียงลำดับ และเล่นเส้นทางย้อนหลังด้วย Timeline Scrubber (`1x` / `2x` / `5x`) พร้อมคีย์ลัด

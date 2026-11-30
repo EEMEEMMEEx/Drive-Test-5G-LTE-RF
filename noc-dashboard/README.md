@@ -1,4 +1,4 @@
-# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.15.0`)
+# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.16.0`)
 
 Web Console สำหรับศูนย์ปฏิบัติการโครงข่าย (Network Operations Center — NOC) แสดงตำแหน่งรถทดสอบสัญญาณภาคสนามแบบ Real-Time พร้อมวิเคราะห์ค่า RF Telemetry 5G NR / LTE แบบ Dual-SIM, เล่นข้อมูลย้อนหลัง (Historical Session Playback) และสร้างแผนที่ความครอบคลุมสัญญาณ (Multi-Vehicle Coverage Heatmap) อัตโนมัติโดยไม่ต้องมีขั้นตอน build
 
@@ -39,6 +39,11 @@ Web Console สำหรับศูนย์ปฏิบัติการโ�
 6. **Responsive & Collapsible Layout:**
    - **Desktop:** พับ/กางแผงด้านซ้าย (Fleet Roster / Sessions) และด้านขวา (Dual-SIM Inspector / Anomalies) เพื่อขยายพื้นที่แผนที่ได้เต็มจอ
    - **Mobile / Tablet:** แถบแท็บด้านล่าง (`MAP`, `FLEET`, `RF INSPECTOR`), Floating Bottom Mini Drawer สำหรับรถที่เลือก และพับ Legend อัตโนมัติเมื่อหน้าจอแคบ (`<= 768px`)
+7. **PWA 2.0 Support (`manifest.webmanifest`, `sw.js`, `pwa.js`, `offline.html`):**
+   - **Installable Standalone & Richer Install UI:** ไอคอน `any` / `maskable` / `apple-touch-icon` / SVG และภาพตัวอย่างติดตั้ง (`wide` 1280×720, `narrow` 540×720) พร้อมปุ่ม **INSTALL** บนแถบหัวหน้าจอ (เจนใหม่ได้ด้วย `node scripts/generate-noc-pwa-assets.mjs`)
+   - **Window Controls Overlay (WCO) & Safe-Area Insets:** รองรับแถบหัวหน้าต่างเดสก์ท็อป (`display_override: ["window-controls-overlay", "standalone", "minimal-ui"]`) และการเว้นระยะ notch/home indicator (`100dvh`, `viewport-fit=cover`)
+   - **Resilient Offline Caching (`sw.js`):** Precache App Shell + Navigation Preload, Cache-First สำหรับ Map Tiles (จำกัดสูงสุด 250 tiles), Network-First พร้อม Offline Snapshot (`X-NOC-Cache: HIT`) สำหรับ Firebase RTDB (ตัด `auth` token ออกจาก cache key) และแถบแจ้งเตือนอัปเดตเวอร์ชันแบบกดยืนยันรีโหลดเองได้
+   - **Modern Web Capabilities:** **Screen Wake Lock API** (ปุ่ม `AWAKE` สำหรับจอ NOC wallboard/แท็บเล็ต พร้อมขอสิทธิ์ซ้ำอัตโนมัติเมื่อกลับมาโฟกัส), **App Badging API** (แสดงจำนวน RF Anomalies บนไอคอนแอป), **App Shortcuts** (`Live Fleet`, `Historical Playback`, `RF Coverage Heatmap`), **Launch Handler (`focus-existing`)**, **Protocol Handler (`web+drivetest`)** และ **File Handlers + Drag-and-Drop** สำหรับเปิดไฟล์ `.json` drive-test trail เข้าสู่โหมด Playback ได้ทันทีแม้ออฟไลน์
 
 ---
 

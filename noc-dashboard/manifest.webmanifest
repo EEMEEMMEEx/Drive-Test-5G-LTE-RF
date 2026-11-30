@@ -1,0 +1,139 @@
+{
+  "id": "./",
+  "name": "Drive Test LTE/5G — NOC Live Fleet Telemetry",
+  "short_name": "NOC Fleet",
+  "description": "Real-time 5G NR / LTE Live Fleet Telemetry Console with Dual-SIM RF Inspector, Historical Session Playback, and IDW Coverage Heatmap.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#070b14",
+  "theme_color": "#0b1120",
+  "categories": [
+    "utilities",
+    "productivity",
+    "navigation"
+  ],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "icons/screenshot-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Live Fleet NOC Map, Dual-SIM RF Inspector & IDW Coverage Heatmap"
+    },
+    {
+      "src": "icons/screenshot-narrow.png",
+      "sizes": "540x720",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Mobile Field NOC Map & Live RF Telemetry Drawer"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live Fleet Tracking",
+      "short_name": "Live Fleet",
+      "description": "Open real-time 5G NR / LTE fleet telemetry map",
+      "url": "./?mode=live&source=shortcut",
+      "icons": [
+        {
+          "src": "icons/shortcut-live.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Historical Playback",
+      "short_name": "Playback",
+      "description": "Review recorded drive-test sessions and timeline scrubber",
+      "url": "./?mode=playback&source=shortcut",
+      "icons": [
+        {
+          "src": "icons/shortcut-playback.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "RF Coverage Heatmap",
+      "short_name": "Heatmap",
+      "description": "Launch live map with IDW RF coverage heatmap enabled",
+      "url": "./?mode=live&heatmap=1&source=shortcut",
+      "icons": [
+        {
+          "src": "icons/shortcut-heatmap.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
+  },
+  "file_handlers": [
+    {
+      "action": "./?mode=playback&source=file",
+      "accept": {
+        "application/json": [
+          ".json"
+        ]
+      }
+    }
+  ],
+  "protocol_handlers": [
+    {
+      "protocol": "web+drivetest",
+      "url": "./?session=%s&source=protocol"
+    }
+  ],
+  "edge_side_panel": {
+    "preferred_width": 420
+  }
+}

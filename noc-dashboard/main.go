@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const dashboardVersion = "v1.15.0"
+const dashboardVersion = "v1.16.0"
 
 func main() {
 	defaultPort := os.Getenv("PORT")
@@ -116,7 +116,7 @@ func isBlockedPath(rawPath string) bool {
 	return strings.EqualFold(path.Ext(base), ".go")
 }
 
-// newHandler creates the local static file handler with dev cache headers and file filtering.
+// newHandler creates the local static file handler with dev cache headers, PWA headers, and file filtering.
 func newHandler(rootDir string) http.Handler {
 	fileServer := http.FileServer(http.Dir(rootDir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +127,14 @@ func newHandler(rootDir string) http.Handler {
 		if isBlockedPath(r.URL.Path) {
 			http.NotFound(w, r)
 			return
+		}
+		cleaned := path.Clean("/" + r.URL.Path)
+		switch {
+		case strings.HasSuffix(cleaned, ".webmanifest"):
+			w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
+		case cleaned == "/sw.js":
+			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			w.Header().Set("Service-Worker-Allowed", "/")
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		fileServer.ServeHTTP(w, r)

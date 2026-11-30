@@ -86,10 +86,36 @@ async function uploadFile(request, env) {
   return jsonResponse({ id })
 }
 
+async function serveDashboardAsset(request, env, pathname) {
+  const response = await env.ASSETS.fetch(request)
+  if (pathname === '/sw.js') {
+    const headers = new Headers(response.headers)
+    headers.set('content-type', 'application/javascript; charset=utf-8')
+    headers.set('cache-control', 'no-cache, no-store, must-revalidate')
+    headers.set('service-worker-allowed', '/')
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+  if (pathname.endsWith('.webmanifest')) {
+    const headers = new Headers(response.headers)
+    headers.set('content-type', 'application/manifest+json; charset=utf-8')
+    headers.set('cache-control', 'public, max-age=3600')
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+  return response
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
-    if (url.pathname !== UPLOAD_PATH) return env.ASSETS.fetch(request)
+    if (url.pathname !== UPLOAD_PATH) return serveDashboardAsset(request, env, url.pathname)
 
     if (request.method !== 'POST') return jsonResponse({ error: 'method not allowed' }, 405)
     if (!env.APP_AUTH_TOKEN || !env.GOOGLE_REFRESH_TOKEN || !env.GOOGLE_CLIENT_ID) {
