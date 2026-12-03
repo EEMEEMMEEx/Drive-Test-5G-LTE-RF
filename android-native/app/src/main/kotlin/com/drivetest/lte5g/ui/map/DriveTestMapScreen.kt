@@ -228,7 +228,7 @@ fun DriveTestMapScreen(
             val markerSample = if (isRecording) latestSample else displaySamples.lastOrNull()
             markerSample?.let { s ->
                 Marker(
-                    state = MarkerState(position = LatLng(s.latitude, s.longitude)),
+                    state = rememberUpdatedMarkerState(position = LatLng(s.latitude, s.longitude)),
                     title = if (isRecording) "Vehicle Position" else "End Position",
                     snippet = "Speed: ${String.format("%.1f", s.speedKmh)} km/h | RSRP: ${s.metrics.nr?.ssRsrp ?: s.metrics.lte?.rsrp ?: "--"} dBm"
                 )
@@ -239,13 +239,13 @@ fun DriveTestMapScreen(
                 val first = displaySamples.first()
                 val last = displaySamples.last()
                 Marker(
-                    state = MarkerState(position = LatLng(first.latitude, first.longitude)),
+                    state = rememberUpdatedMarkerState(position = LatLng(first.latitude, first.longitude)),
                     title = "START",
                     snippet = "Route start",
                     icon = circleMarkerIcon(SignalTier1)
                 )
                 Marker(
-                    state = MarkerState(position = LatLng(last.latitude, last.longitude)),
+                    state = rememberUpdatedMarkerState(position = LatLng(last.latitude, last.longitude)),
                     title = "END",
                     snippet = "Route end",
                     icon = circleMarkerIcon(SignalTier5)

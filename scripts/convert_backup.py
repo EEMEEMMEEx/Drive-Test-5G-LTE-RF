@@ -8,17 +8,29 @@ import datetime as dt
 import html
 import io
 import json
+import sys
 import zipfile
 from pathlib import Path
 from typing import Any
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from kml_legend import (  # noqa: E402
+    LEGEND_ENTRY_PATH,
+    build_legend_screen_overlay_xml,
+    compute_rsrp_tier_stats,
+    render_legend_png,
+)
+
 TZ_BANGKOK = dt.timezone(dt.timedelta(hours=7))
 
-# Exact palette and stroke widths from KmlExporter.kt
+# Unified standard green -> red RSRP palette (matches KmlExporter.kt v1.15.0)
 SIM1_KML_COLORS = ("ff81b910", "ff5ec522", "ff08b3ea", "ff1673f9", "ff4444ef")
-SIM2_KML_COLORS = ("fff8bd38", "fff88c81", "fffa8ba7", "fff979e8", "ffb672f4")
+SIM2_KML_COLORS = SIM1_KML_COLORS
 SIM1_HTML_COLORS = ("#10b981", "#22c55e", "#eab308", "#f97316", "#ef4444")
-SIM2_HTML_COLORS = ("#38bdf8", "#818cf8", "#a78bfa", "#e879f9", "#f472b6")
+SIM2_HTML_COLORS = SIM1_HTML_COLORS
 SIM1_LINE_WIDTH = 6
 SIM2_LINE_WIDTH = 14
 
@@ -196,6 +208,12 @@ def write_kml_header(w: io.TextIOBase, doc_name: str, description: str, has_sim2
         '<Icon><href>http://maps.google.com/mapfiles/kml/paddle/grn-circle.png</href></Icon></IconStyle></Style>\n'
         '  <Style id="marker_end"><IconStyle><scale>1.1</scale>'
         '<Icon><href>http://maps.google.com/mapfiles/kml/paddle/red-circle.png</href></Icon></IconStyle></Style>\n'
+        '  <Style id="marker_weak_signal"><IconStyle><color>ff4444ef</color><scale>0.95</scale>'
+        '<Icon><href>http://maps.google.com/mapfiles/kml/shapes/caution.png</href></Icon></IconStyle>'
+        '<LabelStyle><scale>0.75</scale></LabelStyle></Style>\n'
+        '  <Style id="marker_handover"><IconStyle><color>fff8bd38</color><scale>0.85</scale>'
+        '<Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_square.png</href></Icon></IconStyle>'
+        '<LabelStyle><scale>0.75</scale></LabelStyle></Style>\n'
     )
 
 
@@ -239,7 +257,7 @@ def write_sim_layer(
         w.write(
             f'<Placemark><name>S{sim_index} #{i} ({rsrp_val} dBm)</name>'
             f'<styleUrl>#{line_prefix}{tier}</styleUrl>'
-            f'<LineString><tessellate>1</tessellate><coordinates>'
+            f'<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>'
             f'{p1["lon"]},{p1["lat"]},{alt1:.1f} {p2["lon"]},{p2["lat"]},{alt2:.1f}'
             f'</coordinates></LineString></Placemark>\n'
         )
@@ -290,6 +308,65 @@ def write_sim_layer(
             f'</ExtendedData></Placemark>\n'
         )
     w.write("        </Folder>\n")
+
+    # Clustered Weak-Signal Hotspots (RSRP < -105 dBm, hidden by default)
+    hotspots: list[tuple[dict[str, Any], int, int]] = []
+    worst_p: dict[str, Any] | None = None
+    worst_rsrp = 999
+    run_count = 0
+    for p in sim_samples:
+        rv = p.get(rsrp_key)
+        if rv is not None and int(rv) < -105:
+            run_count += 1
+            if int(rv) < worst_rsrp:
+                worst_rsrp = int(rv)
+                worst_p = p
+        elif run_count > 0 and worst_p is not None:
+            hotspots.append((worst_p, worst_rsrp, run_count))
+            worst_p, worst_rsrp, run_count = None, 999, 0
+    if run_count > 0 and worst_p is not None:
+        hotspots.append((worst_p, worst_rsrp, run_count))
+
+    if hotspots:
+        w.write(f"        <Folder><name>SIM {sim_index} · Weak-Signal Hotspots (&lt; -105 dBm)</name><visibility>0</visibility>\n")
+        for idx, (hp, wrsrp, cnt) in enumerate(hotspots, start=1):
+            utc_str, local_str, _ = format_times(int(hp["ts"]))
+            alt = float(hp.get("alt") or 0.0)
+            w.write(
+                f'<Placemark><name>Weak #{idx}: {wrsrp} dBm ({cnt} pts)</name><visibility>0</visibility>'
+                f'<styleUrl>#marker_weak_signal</styleUrl>'
+                f'<TimeStamp><when>{utc_str}</when></TimeStamp>'
+                f'<Point><coordinates>{hp["lon"]},{hp["lat"]},{alt:.1f}</coordinates></Point></Placemark>\n'
+            )
+        w.write("        </Folder>\n")
+
+    # PCI Handover Events (hidden by default)
+    handovers: list[tuple[dict[str, Any], int, int]] = []
+    prev_pci: int | None = None
+    for p in sim_samples:
+        pci_raw = p.get(pci_key)
+        if pci_raw is None:
+            continue
+        pci_val = int(pci_raw)
+        if pci_val <= 0:
+            continue
+        if prev_pci is not None and prev_pci != pci_val:
+            handovers.append((p, prev_pci, pci_val))
+        prev_pci = pci_val
+
+    if handovers:
+        w.write(f"        <Folder><name>SIM {sim_index} · PCI Handover Events ({len(handovers)})</name><visibility>0</visibility>\n")
+        for idx, (hp, old_pci, new_pci) in enumerate(handovers, start=1):
+            utc_str, _, _ = format_times(int(hp["ts"]))
+            alt = float(hp.get("alt") or 0.0)
+            w.write(
+                f'<Placemark><name>HO #{idx}: PCI {old_pci} → {new_pci}</name><visibility>0</visibility>'
+                f'<styleUrl>#marker_handover</styleUrl>'
+                f'<TimeStamp><when>{utc_str}</when></TimeStamp>'
+                f'<Point><coordinates>{hp["lon"]},{hp["lat"]},{alt:.1f}</coordinates></Point></Placemark>\n'
+            )
+        w.write("        </Folder>\n")
+
     w.write("      </Folder>\n")
 
 
@@ -319,10 +396,46 @@ def write_kmz(
         _, _, day_str = format_times(int(samples[0]["ts"]))
         by_day.setdefault(day_str, []).append({"metadata": sess.get("metadata", {}), "samples": samples})
 
+    sim1_rsrps: list[int] = []
+    sim2_rsrps: list[int] = []
+    sim1_op = ""
+    sim2_op = ""
+    for day_list in by_day.values():
+        for sess in day_list:
+            for p in sess["samples"]:
+                if p.get("rsrp") is not None:
+                    sim1_rsrps.append(int(p["rsrp"]))
+                if not sim1_op and p.get("operator"):
+                    sim1_op = str(p["operator"])
+                if p.get("sim2Rsrp") is not None:
+                    sim2_rsrps.append(int(p["sim2Rsrp"]))
+                if not sim2_op and p.get("sim2Operator"):
+                    sim2_op = str(p["sim2Operator"])
+
+    sim1_label = f"SIM 1 — {sim1_op}" if sim1_op else "SIM 1"
+    sim2_label = (f"SIM 2 — {sim2_op}" if sim2_op else "SIM 2") if has_sim2 else None
+    tier_stats = compute_rsrp_tier_stats(sim1_rsrps, sim2_rsrps if has_sim2 else None)
+    legend_w, legend_h, legend_png = render_legend_png(
+        sim1_label=sim1_label,
+        sim2_label=sim2_label,
+        has_sim2=has_sim2,
+        tier_stats=tier_stats,
+    )
+
     with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         with zf.open("doc.kml", "w") as raw_out:
             w = io.TextIOWrapper(raw_out, encoding="utf-8", newline="\n")
             write_kml_header(w, doc_name, description, has_sim2)
+            w.write(
+                build_legend_screen_overlay_xml(
+                    sim1_label=sim1_label,
+                    sim2_label=sim2_label,
+                    has_sim2=has_sim2,
+                    tier_stats=tier_stats,
+                    width=legend_w,
+                    height=legend_h,
+                )
+            )
             for day_str in sorted(by_day.keys()):
                 w.write(f"  <Folder><name>{html.escape(day_str)}</name>\n")
                 day_sessions = sorted(by_day[day_str], key=lambda s: int(s["samples"][0]["ts"]))
@@ -349,6 +462,7 @@ def write_kmz(
                 w.write("  </Folder>\n")
             w.write("</Document>\n</kml>\n")
             w.flush()
+        zf.writestr(LEGEND_ENTRY_PATH, legend_png)
 
 
 def main() -> None:

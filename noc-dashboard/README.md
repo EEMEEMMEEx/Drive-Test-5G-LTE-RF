@@ -100,7 +100,7 @@ npx wrangler deploy
 
 ---
 
-## วิธีเชื่อมต่อกับแอป Android (`Drive Test LTE/5G v1.14.1`)
+## วิธีเชื่อมต่อกับแอป Android (`Drive Test LTE/5G v1.15.0`)
 
 1. เปิดแอป **Drive Test LTE/5G** บนมือถือ (ตั้งค่า Firebase RTDB และการสตรีม Telemetry ไว้พร้อมใช้งาน)
 2. ระบบจะจอง **Vehicle ID** ที่ไม่ซ้ำกันอัตโนมัติผ่าน `/fleet/vehicleClaims` (สามารถแก้ไขชื่อ/รหัสรถได้ในแท็บ **Settings**)

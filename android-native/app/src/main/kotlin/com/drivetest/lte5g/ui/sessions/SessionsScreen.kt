@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,6 +48,7 @@ import com.drivetest.lte5g.data.SessionDiagnostics
 import com.drivetest.lte5g.data.SessionRepository
 import com.drivetest.lte5g.data.analytics.RfAnalyticsEngine
 import com.drivetest.lte5g.export.GisExporter
+import com.drivetest.lte5g.export.KmlExportOptions
 import com.drivetest.lte5g.export.KmlExporter
 import com.drivetest.lte5g.export.PdfReportExporter
 import com.drivetest.lte5g.model.DriveTestSession
@@ -54,6 +56,7 @@ import com.drivetest.lte5g.model.RatLockMode
 import com.drivetest.lte5g.service.DriveTestForegroundService
 import com.drivetest.lte5g.ui.dashboard.getRsrpColor
 import com.drivetest.lte5g.ui.dashboard.sim2RsrpColor
+import com.drivetest.lte5g.ui.map.RouteColorMode
 import com.drivetest.lte5g.ui.map.dualSimBenchmarkComparison
 import com.drivetest.lte5g.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +81,8 @@ fun SessionsScreen(
     val scope = rememberCoroutineScope()
 
     var sessionToExportKmz by remember { mutableStateOf<DriveTestSession?>(null) }
+    var sessionForKmzOptions by remember { mutableStateOf<DriveTestSession?>(null) }
+    var kmzExportOptions by remember { mutableStateOf(KmlExportOptions()) }
     var sessionToExportCsv by remember { mutableStateOf<DriveTestSession?>(null) }
     var sessionToExportPdf by remember { mutableStateOf<DriveTestSession?>(null) }
     var sessionToExportGeoJson by remember { mutableStateOf<DriveTestSession?>(null) }
@@ -122,9 +127,13 @@ fun SessionsScreen(
             }
             try {
                 context.contentResolver.openOutputStream(uri)?.use { os ->
-                    KmlExporter.exportKmz(samples, os)
+                    KmlExporter.exportKmz(samples, os, kmzExportOptions)
                 }
-                Toast.makeText(context, "KMZ exported successfully! (${samples.size} points)", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    "KMZ (${kmzExportOptions.colorMode.label}) exported! (${samples.size} points)",
+                    Toast.LENGTH_LONG
+                ).show()
             } catch (e: Exception) {
                 Toast.makeText(context, "Failed to export KMZ: ${e.message}", Toast.LENGTH_LONG).show()
             }
@@ -635,11 +644,10 @@ fun SessionsScreen(
                             icon = Icons.Default.Public,
                             iconTint = Color(0xFF14B8A6),
                             title = "Google Earth KMZ",
-                            description = "3D Point Towers & RSRP Color-Coded Route Track",
+                            description = "Ground-Clamped Track, RSRP/SINR/Tech Legend & RF Event Layers",
                             onClick = {
-                                sessionToExportKmz = session
+                                sessionForKmzOptions = session
                                 sessionForExportMenu = null
-                                kmzLauncher.launch("${cleanName}_${session.id}.kmz")
                             }
                         )
                         ExportOptionItem(
@@ -736,6 +744,153 @@ fun SessionsScreen(
                 confirmButton = {},
                 dismissButton = {
                     TextButton(onClick = { sessionForExportMenu = null }) {
+                        Text("CANCEL", color = Color(0xFF94A3B8))
+                    }
+                },
+                containerColor = Color(0xFF1E293B)
+            )
+        }
+
+        // KMZ Color Mode & RF Event Layer Options Dialog
+        sessionForKmzOptions?.let { session ->
+            val cleanName = session.name.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            AlertDialog(
+                onDismissRequest = { sessionForKmzOptions = null },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Public,
+                            contentDescription = null,
+                            tint = Color(0xFF14B8A6),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Google Earth KMZ Options",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontSize = 17.sp
+                        )
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "COLOR MODE",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            RouteColorMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = kmzExportOptions.colorMode == mode,
+                                    onClick = {
+                                        kmzExportOptions = kmzExportOptions.copy(colorMode = mode)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = mode.label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "RF ANALYSIS LAYERS",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    kmzExportOptions = kmzExportOptions.copy(
+                                        includeWeakSignalLayer = !kmzExportOptions.includeWeakSignalLayer
+                                    )
+                                }
+                        ) {
+                            Checkbox(
+                                checked = kmzExportOptions.includeWeakSignalLayer,
+                                onCheckedChange = { checked ->
+                                    kmzExportOptions = kmzExportOptions.copy(includeWeakSignalLayer = checked)
+                                }
+                            )
+                            Column {
+                                Text(
+                                    text = "Weak-Signal Hotspots (< -105 dBm)",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Pin worst sample per contiguous weak zone",
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    kmzExportOptions = kmzExportOptions.copy(
+                                        includeHandoverLayer = !kmzExportOptions.includeHandoverLayer
+                                    )
+                                }
+                        ) {
+                            Checkbox(
+                                checked = kmzExportOptions.includeHandoverLayer,
+                                onCheckedChange = { checked ->
+                                    kmzExportOptions = kmzExportOptions.copy(includeHandoverLayer = checked)
+                                }
+                            )
+                            Column {
+                                Text(
+                                    text = "PCI Handover Events",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Pin every serving-cell PCI transition",
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            sessionToExportKmz = session
+                            sessionForKmzOptions = null
+                            val suffix = if (kmzExportOptions.colorMode == RouteColorMode.RSRP) {
+                                ""
+                            } else {
+                                "_${kmzExportOptions.colorMode.label.lowercase(Locale.US)}"
+                            }
+                            kmzLauncher.launch("${cleanName}_${session.id}$suffix.kmz")
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF14B8A6))
+                    ) {
+                        Text("EXPORT KMZ", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { sessionForKmzOptions = null }) {
                         Text("CANCEL", color = Color(0xFF94A3B8))
                     }
                 },

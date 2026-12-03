@@ -6,6 +6,7 @@ import com.drivetest.lte5g.model.LteMetrics
 import com.drivetest.lte5g.model.MeasurementCadence
 import com.drivetest.lte5g.model.RatLockMode
 import com.drivetest.lte5g.model.RatType
+import com.drivetest.lte5g.ui.map.RouteColorMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -390,5 +391,155 @@ class KmlExporterTest {
         // Tier boundaries must stay identical for both SIMs
         assertEquals(1, KmlExporter.tierIndex(-85))
         assertEquals(5, KmlExporter.tierIndex(-116))
+    }
+
+    @Test
+    fun exportKmz_computesPerSimTierPercentagesAndEmitsRfEventLayers() {
+        fun sampleOf(id: Long, ts: Long, pci1: Int, rsrp1: Int, pci2: Int, rsrp2: Int) = DriveTestSample(
+            id = id,
+            sessionId = 200,
+            timestamp = ts,
+            latitude = 17.80 + id * 0.001,
+            longitude = 102.76 + id * 0.001,
+            altitude = 185.0,
+            speedKmh = 50.0f,
+            bearing = 90.0f,
+            accuracyMeters = 3.0f,
+            metrics = CellMetrics(
+                ratType = RatType.LTE,
+                operatorAlpha = "AIS",
+                lte = LteMetrics(
+                    pci = pci1, eci = 100L, tac = 1, earfcn = 1850, band = 3,
+                    rsrp = rsrp1, rsrq = -10, rssnr = 15.0, cqi = 10
+                )
+            ),
+            metricsSim2 = CellMetrics(
+                ratType = RatType.LTE,
+                operatorAlpha = "TRUE",
+                lte = LteMetrics(
+                    pci = pci2, eci = 200L, tac = 2, earfcn = 1300, band = 3,
+                    rsrp = rsrp2, rsrq = -12, rssnr = 8.0, cqi = 8
+                )
+            ),
+            cadence = MeasurementCadence.PRECISE
+        )
+
+        // 4 samples:
+        // SIM 1: 2 Excellent (-80, -82), 2 consecutive Weak (-108, -118 -> clustered into 1 hotspot at -118), 1 PCI HO (101 -> 102)
+        // SIM 2: 1 Good (-90), 3 Bad (-116, -120, -118 -> 1 hotspot at -120), 0 PCI HO
+        val samples = listOf(
+            sampleOf(1, 1700000000000L, pci1 = 101, rsrp1 = -80, pci2 = 201, rsrp2 = -90),
+            sampleOf(2, 1700000001000L, pci1 = 101, rsrp1 = -82, pci2 = 201, rsrp2 = -116),
+            sampleOf(3, 1700000002000L, pci1 = 102, rsrp1 = -108, pci2 = 201, rsrp2 = -120),
+            sampleOf(4, 1700000003000L, pci1 = 102, rsrp1 = -118, pci2 = 201, rsrp2 = -118)
+        )
+
+        val stats = KmlAnalytics.computeTierStats(samples, RouteColorMode.RSRP, hasSim2 = true)
+        assertEquals(50.0, stats[0].sim1Percent, 0.01) // 2/4 Excellent
+        assertEquals(25.0, stats[3].sim1Percent, 0.01) // 1/4 Poor (-108)
+        assertEquals(25.0, stats[4].sim1Percent, 0.01) // 1/4 Bad (-118)
+        assertEquals(25.0, stats[1].sim2Percent, 0.01) // 1/4 Good (-90)
+        assertEquals(75.0, stats[4].sim2Percent, 0.01) // 3/4 Bad
+
+        val sim1Hotspots = KmlAnalytics.detectWeakHotspots(samples, simIndex = 1)
+        assertEquals("Contiguous weak samples must cluster into 1 hotspot", 1, sim1Hotspots.size)
+        assertEquals(-118, sim1Hotspots.first().worstRsrp)
+        assertEquals(2, sim1Hotspots.first().sampleCount)
+
+        val sim1Handovers = KmlAnalytics.detectHandovers(samples, simIndex = 1)
+        assertEquals(1, sim1Handovers.size)
+        assertEquals(101, sim1Handovers.first().fromPci)
+        assertEquals(102, sim1Handovers.first().toPci)
+
+        val out = ByteArrayOutputStream()
+        KmlExporter.exportKmz(samples, out, KmlExportOptions())
+        val zipIn = ZipInputStream(ByteArrayInputStream(out.toByteArray()))
+        zipIn.nextEntry
+        val kml = zipIn.bufferedReader(Charsets.UTF_8).readText()
+        zipIn.closeEntry()
+        zipIn.close()
+
+        assertTrue("Legend must include 50.0% SIM 1 Excellent share", kml.contains("50.0% (2)"))
+        assertTrue("Legend must include 75.0% SIM 2 Bad share", kml.contains("75.0% (3)"))
+        assertTrue("SIM 1 folder must include Weak-Signal Hotspots layer", kml.contains("SIM 1 — AIS · Weak-Signal Hotspots"))
+        assertTrue("Weak hotspot pin must report worst RSRP", kml.contains("Weak #1: -118 dBm (2 pts)"))
+        assertTrue("SIM 1 folder must include PCI Handover layer", kml.contains("SIM 1 — AIS · PCI Handover Events (1)"))
+        assertTrue("Handover pin must report PCI transition", kml.contains("HO #1: PCI 101 → 102"))
+        assertTrue("Event layers must default to hidden visibility", kml.contains("<visibility>0</visibility>"))
+    }
+
+    @Test
+    fun exportKmz_technologyAndSinrModes_emitMatchingPalettesAndLegendTitles() {
+        val sampleNr = DriveTestSample(
+            id = 1,
+            sessionId = 300,
+            timestamp = 1700000000000L,
+            latitude = 13.75,
+            longitude = 100.50,
+            altitude = 20.0,
+            speedKmh = 30.0f,
+            bearing = 0.0f,
+            accuracyMeters = 4.0f,
+            metrics = CellMetrics(
+                ratType = RatType.NR_NSA,
+                operatorAlpha = "AIS",
+                nr = com.drivetest.lte5g.model.NrMetrics(
+                    pci = 310, nci = 999L, tac = 10, nrArfcn = 630000, band = 78,
+                    ssRsrp = -88, ssRsrq = -9, ssSinr = 22.0,
+                    csiRsrp = -90, csiRsrq = -10, csiSinr = 20.0, isNsa = true
+                )
+            ),
+            cadence = MeasurementCadence.PRECISE
+        )
+        val sampleLte = sampleNr.copy(
+            id = 2,
+            timestamp = 1700000001000L,
+            latitude = 13.76,
+            longitude = 100.51,
+            metrics = CellMetrics(
+                ratType = RatType.LTE,
+                operatorAlpha = "AIS",
+                lte = LteMetrics(
+                    pci = 120, eci = 888L, tac = 10, earfcn = 1850, band = 3,
+                    rsrp = -95, rsrq = -11, rssnr = 3.0, cqi = 9
+                )
+            )
+        )
+
+        // Technology mode (5G SA / 5G NSA / LTE / Unknown -> 4 legend rows)
+        val techOut = ByteArrayOutputStream()
+        KmlExporter.exportKmz(
+            listOf(sampleNr, sampleLte),
+            techOut,
+            KmlExportOptions(colorMode = RouteColorMode.TECHNOLOGY, includeWeakSignalLayer = false, includeHandoverLayer = false)
+        )
+        val techZip = ZipInputStream(ByteArrayInputStream(techOut.toByteArray()))
+        techZip.nextEntry
+        val techKml = techZip.bufferedReader(Charsets.UTF_8).readText()
+        techZip.closeEntry()
+        techZip.close()
+
+        assertTrue("Tech mode must use RADIO ACCESS TECHNOLOGY title", techKml.contains("RADIO ACCESS TECHNOLOGY"))
+        assertTrue("Tech mode must emit 5G NSA cyan color", techKml.contains("ffd4b606"))
+        assertTrue("Tech mode must emit LTE blue color", techKml.contains("fff6823b"))
+        val (tw, th) = KmlLegendRenderer.dimensionsFor(hasSim2 = false, rowCount = 4)
+        assertTrue("Tech legend must match 4-row dimensions", techKml.contains("<size x=\"$tw\" y=\"$th\" xunits=\"pixels\" yunits=\"pixels\"/>"))
+        assertFalse("Disabled handover layer must be omitted", techKml.contains("PCI Handover Events"))
+
+        // SINR mode
+        val sinrOut = ByteArrayOutputStream()
+        KmlExporter.exportKmz(
+            listOf(sampleNr, sampleLte),
+            sinrOut,
+            KmlExportOptions(colorMode = RouteColorMode.SINR)
+        )
+        val sinrZip = ZipInputStream(ByteArrayInputStream(sinrOut.toByteArray()))
+        sinrZip.nextEntry
+        val sinrKml = sinrZip.bufferedReader(Charsets.UTF_8).readText()
+        sinrZip.closeEntry()
+        sinrZip.close()
+
+        assertTrue("SINR mode must use SINR NOISE RATIO title", sinrKml.contains("SINR NOISE RATIO (dB)"))
+        assertTrue("SINR mode must include >= 20 dB tier", sinrKml.contains("≥ 20 dB (Excellent)"))
     }
 }

@@ -1,6 +1,6 @@
 # Drive Test LTE / 5G — RF Field Suite & Live Fleet NOC
 
-ชุดเครื่องมือทดสอบสัญญาณโครงข่ายมือถือ **5G NR (SA/NSA) / LTE** แบบครบวงจร ประกอบด้วยแอป Android Native (`v1.14.1`), ศูนย์ควบคุม **Live Fleet NOC Dashboard** (`v1.17.0`), **Cloudflare Worker** สำหรับอัปโหลดไฟล์ขึ้น Google Drive ฝั่ง server และ **Firebase Realtime Database** สำหรับซิงก์ข้อมูล Telemetry แบบ Real-Time
+ชุดเครื่องมือทดสอบสัญญาณโครงข่ายมือถือ **5G NR (SA/NSA) / LTE** แบบครบวงจร ประกอบด้วยแอป Android Native (`v1.15.0`), ศูนย์ควบคุม **Live Fleet NOC Dashboard** (`v1.17.0`), **Cloudflare Worker** สำหรับอัปโหลดไฟล์ขึ้น Google Drive ฝั่ง server และ **Firebase Realtime Database** สำหรับซิงก์ข้อมูล Telemetry แบบ Real-Time
 
 - **Repository:** [https://github.com/EEMEEMMEEx/Drive-Test-5G-LTE-RF](https://github.com/EEMEEMMEEx/Drive-Test-5G-LTE-RF)
 - **GitHub Pages Landing Page:** [https://EEMEEMMEEx.github.io/Drive-Test-5G-LTE-RF/](https://EEMEEMMEEx.github.io/Drive-Test-5G-LTE-RF/)
@@ -12,19 +12,19 @@
 
 | Path | รายละเอียด |
 | --- | --- |
-| `android-native/` | แอป Android Native (Kotlin + Jetpack Compose, `com.drivetest.lte5g`, `v1.14.1` / `versionCode 63`) |
+| `android-native/` | แอป Android Native (Kotlin + Jetpack Compose, `com.drivetest.lte5g`, `v1.15.0` / `versionCode 64`) |
 | `noc-dashboard/` | Live Fleet NOC Console (`v1.17.0`) — PWA 2.0, Leaflet GIS, Historical Playback, IDW RF Heatmap, Read-Only Archive Backup Export (JSON/CSV) และ Go local dev server |
 | `worker/` | Cloudflare Worker (`drive-upload.js`) สำหรับ proxy `POST /api/drive-upload` และเสิร์ฟไฟล์ static + PWA headers ของ NOC |
 | `firebase/` | กฎความปลอดภัยและ index ของ Firebase Realtime Database (`database.rules.json`) |
 | `docs/` | GitHub Pages (`index.html`), รายงานวิเคราะห์ และ Runbook ด้าน Release / Security |
-| `scripts/` | สคริปต์เสริม (`convert_trails.py`, `extract_apk_details.py`, `generate-pwa-icons.mjs`, `generate-noc-pwa-assets.mjs`) |
+| `scripts/` | สคริปต์เสริม (`convert_backup.py`, `repair_kmz.py`, `kml_legend.py`, `convert_trails.py`, `extract_apk_details.py`, `generate-pwa-icons.mjs`, `generate-noc-pwa-assets.mjs`) |
 | `designs/` | ไฟล์ออกแบบ UI (`dashboard.figcraft`) |
 
 ---
 
 ## Key Features
 
-### 1. Android Native App (`android-native/` · `v1.14.1`)
+### 1. Android Native App (`android-native/` · `v1.15.0`)
 
 - **Live Dual-SIM RF Dashboard (`DashboardScreen`):**
   - ตรวจจับและแสดงผลค่าสัญญาณสด **5G NR (SA / NSA) + LTE** รองรับ Dual-SIM (`SIM 1 Primary` และ `SIM 2 Benchmark`), RSRP / RSRQ / SINR / PCI / NCI / Band / EARFCN พร้อมกราฟแนวโน้ม RSRP แบบ Dual-SIM
