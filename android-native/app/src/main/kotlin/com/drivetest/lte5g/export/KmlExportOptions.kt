@@ -18,7 +18,9 @@ data class KmlExportOptions(
     val includeWeakSignalLayer: Boolean = true,
     val includeHandoverLayer: Boolean = true,
     val weakSignalThresholdDbm: Int = -105,
-    val eventLayersVisibleByDefault: Boolean = false
+    val eventLayersVisibleByDefault: Boolean = false,
+    val cellSites: List<CellSiteRecord> = emptyList(),
+    val includeServingLines: Boolean = true
 )
 
 /** Per-tier color palette entry with exact HTML hex, KML aabbggrr, and ARGB int values. */

@@ -208,27 +208,32 @@ object PdfReportExporter {
         currentY = drawSignalStatsTable(canvas, analytics, currentY)
         currentY += 16f
 
-        // 5. SECTION 3: COVERAGE TIER DISTRIBUTION (Stacked Color Bar)
-        drawSectionTitle(canvas, "3. Coverage Quality Tier Distribution (RSRP Tiers)", currentY)
-        currentY += 16f
+        // 5. SECTION 3: COVERAGE TIER DISTRIBUTION (5-Tier Dual-SIM Parity with KMZ)
+        val pdfSummary = PdfReportSummary.from(session)
+        drawSectionTitle(canvas, "3. Coverage Quality Tier Distribution (5-Tier RSRP · KMZ Parity)", currentY)
+        currentY += 14f
 
-        currentY = drawCoverageDistributionBar(canvas, rsrpList, currentY)
-        currentY += 24f
+        currentY = drawCoverageDistributionSection(canvas, pdfSummary, currentY)
+        currentY += 10f
+
+        // RF Event Summary Cards (Weak-Signal Hotspots & PCI Handovers)
+        currentY = drawRfEventSummaryStrip(canvas, pdfSummary, currentY)
+        currentY += 10f
 
         // Dual-SIM Benchmark banner if present
         analytics.dualSimSummary?.let { dual ->
             fillPaint.color = Color.rgb(238, 242, 255)
             strokePaint.color = Color.rgb(99, 102, 241)
-            canvas.drawRoundRect(RectF(MARGIN_X, currentY, MARGIN_X + CONTENT_WIDTH, currentY + 28f), 4f, 4f, fillPaint)
-            canvas.drawRoundRect(RectF(MARGIN_X, currentY, MARGIN_X + CONTENT_WIDTH, currentY + 28f), 4f, 4f, strokePaint)
+            canvas.drawRoundRect(RectF(MARGIN_X, currentY, MARGIN_X + CONTENT_WIDTH, currentY + 26f), 4f, 4f, fillPaint)
+            canvas.drawRoundRect(RectF(MARGIN_X, currentY, MARGIN_X + CONTENT_WIDTH, currentY + 26f), 4f, 4f, strokePaint)
 
             textPaint.color = Color.rgb(67, 56, 202)
             textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textPaint.textSize = 8.5f
-            canvas.drawText("DUAL-SIM BENCHMARK COMPARISON:", MARGIN_X + 10f, currentY + 18f, textPaint)
+            textPaint.textSize = 8.2f
+            canvas.drawText("DUAL-SIM BENCHMARK:", MARGIN_X + 10f, currentY + 16f, textPaint)
             textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-            canvas.drawText(dual, MARGIN_X + 175f, currentY + 18f, textPaint)
-            currentY += 36f
+            canvas.drawText(dual, MARGIN_X + 128f, currentY + 16f, textPaint)
+            currentY += 32f
         }
 
         // FOOTER PAGE 1
@@ -461,66 +466,166 @@ object PdfReportExporter {
         return y
     }
 
-    private fun drawCoverageDistributionBar(canvas: Canvas, rsrpList: List<Int>, startY: Float): Float {
+    private fun drawCoverageDistributionSection(
+        canvas: Canvas,
+        summary: PdfReportSummary,
+        startY: Float
+    ): Float {
         var y = startY
-        val total = rsrpList.size.coerceAtLeast(1)
-        val excellent = rsrpList.count { it >= -85 }
-        val good = rsrpList.count { it in -95..-86 }
-        val fair = rsrpList.count { it in -105..-96 }
-        val poor = rsrpList.count { it < -105 }
-
-        val pExc = (excellent.toFloat() / total) * 100f
-        val pGood = (good.toFloat() / total) * 100f
-        val pFair = (fair.toFloat() / total) * 100f
-        val pPoor = (poor.toFloat() / total) * 100f
-
-        val barHeight = 16f
-        var curX = MARGIN_X
-
-        val tiers = listOf(
-            Pair(pExc, Color.rgb(16, 185, 129)),  // Green #10B981
-            Pair(pGood, Color.rgb(34, 197, 94)),  // Light Green #22C55E
-            Pair(pFair, Color.rgb(234, 179, 8)),   // Yellow #EAB308
-            Pair(pPoor, Color.rgb(239, 68, 68))    // Red #EF4444
-        )
-
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        tiers.forEach { (pct, color) ->
-            val w = (pct / 100f) * CONTENT_WIDTH
-            if (w > 0f) {
-                fillPaint.color = color
-                canvas.drawRect(curX, y, curX + w, y + barHeight, fillPaint)
-                curX += w
-            }
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(226, 232, 240)
+            strokeWidth = 1f
+            style = Paint.Style.STROKE
         }
-
-        y += barHeight + 10f
-
-        // Legend row below bar
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 8f }
-        val legendItems = listOf(
-            Triple(">= -85 dBm (Exc)", String.format(Locale.US, "%.1f%% (%d)", pExc, excellent), Color.rgb(16, 185, 129)),
-            Triple("-85 to -95 (Good)", String.format(Locale.US, "%.1f%% (%d)", pGood, good), Color.rgb(34, 197, 94)),
-            Triple("-95 to -105 (Fair)", String.format(Locale.US, "%.1f%% (%d)", pFair, fair), Color.rgb(234, 179, 8)),
-            Triple("< -105 dBm (Poor)", String.format(Locale.US, "%.1f%% (%d)", pPoor, poor), Color.rgb(239, 68, 68))
-        )
 
-        val colW = CONTENT_WIDTH / 4f
-        legendItems.forEachIndexed { i, item ->
-            val lx = MARGIN_X + (i * colW)
-            fillPaint.color = item.third
-            canvas.drawCircle(lx + 4f, y + 4f, 4f, fillPaint)
-
+        // Stacked 5-Tier Bar(s)
+        val barHeight = 12f
+        fun drawStackedBar(label: String, pctProvider: (KmlTierStat) -> Double) {
             textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textPaint.color = Color.rgb(51, 65, 85)
-            canvas.drawText(item.first, lx + 12f, y + 4f, textPaint)
+            textPaint.color = Color.rgb(71, 85, 105)
+            textPaint.textSize = 7.5f
+            canvas.drawText(label, MARGIN_X, y + 9f, textPaint)
 
-            textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-            textPaint.color = Color.rgb(100, 116, 139)
-            canvas.drawText(item.second, lx + 12f, y + 14f, textPaint)
+            val barLeft = MARGIN_X + 46f
+            val barWidth = CONTENT_WIDTH - 46f
+            var curX = barLeft
+            summary.rsrpTiers.forEach { stat ->
+                val w = (pctProvider(stat).toFloat() / 100f) * barWidth
+                if (w > 0f) {
+                    fillPaint.color = stat.argb
+                    canvas.drawRect(curX, y, curX + w, y + barHeight, fillPaint)
+                    curX += w
+                }
+            }
+            canvas.drawRect(barLeft, y, barLeft + barWidth, y + barHeight, strokePaint)
+            y += barHeight + 5f
         }
 
-        return y + 18f
+        drawStackedBar("SIM 1") { it.sim1Percent }
+        if (summary.hasSim2) {
+            drawStackedBar("SIM 2") { it.sim2Percent }
+        }
+        y += 3f
+
+        // 5-Tier Comparison Table (Matches KMZ Legend 100%)
+        val rowHeight = 17f
+        fillPaint.color = Color.rgb(241, 245, 249)
+        canvas.drawRect(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + rowHeight, fillPaint)
+        canvas.drawRect(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + rowHeight, strokePaint)
+
+        textPaint.color = Color.rgb(51, 65, 85)
+        textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textPaint.textSize = 8f
+        canvas.drawText("RSRP Tier (5-Level Standard)", MARGIN_X + 8f, y + 12f, textPaint)
+        if (summary.hasSim2) {
+            canvas.drawText(summary.sim1Label.take(20), MARGIN_X + 225f, y + 12f, textPaint)
+            canvas.drawText((summary.sim2Label ?: "SIM 2").take(20), MARGIN_X + 345f, y + 12f, textPaint)
+            canvas.drawText("Delta", MARGIN_X + 465f, y + 12f, textPaint)
+        } else {
+            canvas.drawText("Share (%)", MARGIN_X + 290f, y + 12f, textPaint)
+            canvas.drawText("Sample Count", MARGIN_X + 410f, y + 12f, textPaint)
+        }
+        y += rowHeight
+
+        summary.rsrpTiers.forEachIndexed { idx, stat ->
+            fillPaint.color = if (idx % 2 == 0) Color.WHITE else Color.rgb(248, 250, 252)
+            canvas.drawRect(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + rowHeight, fillPaint)
+            canvas.drawRect(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + rowHeight, strokePaint)
+
+            // Swatch square
+            fillPaint.color = stat.argb
+            canvas.drawRoundRect(RectF(MARGIN_X + 8f, y + 4f, MARGIN_X + 17f, y + 13f), 2f, 2f, fillPaint)
+
+            textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            textPaint.color = Color.rgb(15, 23, 42)
+            textPaint.textSize = 8f
+            canvas.drawText(stat.label, MARGIN_X + 23f, y + 11.5f, textPaint)
+
+            textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textPaint.color = Color.rgb(51, 65, 85)
+            if (summary.hasSim2) {
+                val s1Str = String.format(Locale.US, "%.1f%% (%d)", stat.sim1Percent, stat.sim1Count)
+                val s2Str = String.format(Locale.US, "%.1f%% (%d)", stat.sim2Percent, stat.sim2Count)
+                val delta = stat.sim1Percent - stat.sim2Percent
+                val dStr = String.format(Locale.US, "%+.1f%%", delta)
+                canvas.drawText(s1Str, MARGIN_X + 225f, y + 11.5f, textPaint)
+                canvas.drawText(s2Str, MARGIN_X + 345f, y + 11.5f, textPaint)
+                textPaint.color = if (delta >= 0) Color.rgb(16, 185, 129) else Color.rgb(239, 68, 68)
+                canvas.drawText(dStr, MARGIN_X + 465f, y + 11.5f, textPaint)
+            } else {
+                canvas.drawText(String.format(Locale.US, "%.1f%%", stat.sim1Percent), MARGIN_X + 290f, y + 11.5f, textPaint)
+                canvas.drawText("${stat.sim1Count} pts", MARGIN_X + 410f, y + 11.5f, textPaint)
+            }
+            y += rowHeight
+        }
+
+        return y
+    }
+
+    private fun drawRfEventSummaryStrip(
+        canvas: Canvas,
+        summary: PdfReportSummary,
+        startY: Float
+    ): Float {
+        val cardH = 38f
+        val gap = 10f
+        val cardW = (CONTENT_WIDTH - gap) / 2f
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+        }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Left Card: Weak-Signal Hotspots (< -105 dBm)
+        val leftRect = RectF(MARGIN_X, startY, MARGIN_X + cardW, startY + cardH)
+        fillPaint.color = Color.rgb(254, 242, 242)
+        strokePaint.color = Color.rgb(252, 165, 165)
+        canvas.drawRoundRect(leftRect, 5f, 5f, fillPaint)
+        canvas.drawRoundRect(leftRect, 5f, 5f, strokePaint)
+
+        textPaint.color = Color.rgb(185, 28, 28)
+        textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textPaint.textSize = 8f
+        canvas.drawText("WEAK-SIGNAL HOTSPOTS (RSRP < -105 dBm)", leftRect.left + 10f, startY + 13f, textPaint)
+
+        textPaint.color = Color.rgb(30, 41, 59)
+        textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        textPaint.textSize = 8f
+        val s1Worst = summary.sim1WorstWeakRsrp?.let { " (min $it dBm)" } ?: ""
+        val weakLine = if (summary.hasSim2) {
+            val s2Worst = summary.sim2WorstWeakRsrp?.let { " ($it)" } ?: ""
+            "SIM 1: ${summary.sim1WeakHotspots} zones$s1Worst | SIM 2: ${summary.sim2WeakHotspots}$s2Worst"
+        } else {
+            "SIM 1: ${summary.sim1WeakHotspots} weak zone(s)$s1Worst"
+        }
+        canvas.drawText(weakLine, leftRect.left + 10f, startY + 28f, textPaint)
+
+        // Right Card: PCI Handover Events
+        val rightRect = RectF(MARGIN_X + cardW + gap, startY, MARGIN_X + CONTENT_WIDTH, startY + cardH)
+        fillPaint.color = Color.rgb(240, 249, 255)
+        strokePaint.color = Color.rgb(125, 211, 252)
+        canvas.drawRoundRect(rightRect, 5f, 5f, fillPaint)
+        canvas.drawRoundRect(rightRect, 5f, 5f, strokePaint)
+
+        textPaint.color = Color.rgb(3, 105, 161)
+        textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textPaint.textSize = 8f
+        canvas.drawText("PCI HANDOVER EVENTS (SERVING CELL TRANSITIONS)", rightRect.left + 10f, startY + 13f, textPaint)
+
+        textPaint.color = Color.rgb(30, 41, 59)
+        textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        textPaint.textSize = 8f
+        val hoLine = if (summary.hasSim2) {
+            "SIM 1: ${summary.sim1Handovers} handovers | SIM 2: ${summary.sim2Handovers} handovers"
+        } else {
+            "SIM 1: ${summary.sim1Handovers} serving-cell PCI handover(s)"
+        }
+        canvas.drawText(hoLine, rightRect.left + 10f, startY + 28f, textPaint)
+
+        return startY + cardH
     }
 
     private fun renderRouteMapVector(canvas: Canvas, samples: List<com.drivetest.lte5g.model.DriveTestSample>, rect: RectF) {

@@ -99,6 +99,16 @@ object KmlExporter {
         // GPS-level Start & End markers (shared coordinates, drawn once)
         writeTripMarkers(writer, samples)
 
+        // Optional Cell Site Sectors & Serving Cell Links (Overshoot / Swap Sector detection)
+        if (options.cellSites.isNotEmpty()) {
+            val linkAnalysis = if (options.includeServingLines) {
+                CellSiteOverlay.analyzeServingLinks(samples, options.cellSites)
+            } else {
+                null
+            }
+            CellSiteOverlay.writeCellSiteLayers(writer, options.cellSites, linkAnalysis)
+        }
+
         // SIM 2 layers are written first (wider stroke) so SIM 1 sits on top without hiding them
         if (hasSim2) {
             writeSimLayers(
@@ -196,6 +206,9 @@ object KmlExporter {
     </Style>
 """
         )
+        if (options.cellSites.isNotEmpty()) {
+            append(CellSiteOverlay.kmlStylesXml())
+        }
     }
 
     private fun pointStyleXml(id: String, kmlColor: String): String = """

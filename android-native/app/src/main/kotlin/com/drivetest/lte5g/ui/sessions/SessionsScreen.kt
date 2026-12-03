@@ -47,6 +47,7 @@ import com.drivetest.lte5g.cloud.GoogleDriveAutoUploader
 import com.drivetest.lte5g.data.SessionDiagnostics
 import com.drivetest.lte5g.data.SessionRepository
 import com.drivetest.lte5g.data.analytics.RfAnalyticsEngine
+import com.drivetest.lte5g.export.CellSiteOverlay
 import com.drivetest.lte5g.export.GisExporter
 import com.drivetest.lte5g.export.KmlExportOptions
 import com.drivetest.lte5g.export.KmlExporter
@@ -113,6 +114,36 @@ fun SessionsScreen(
         if (session == null) return null
         if (session.samples.isNotEmpty() || session.sampleCount == 0) return session
         return SessionRepository.ensureSessionSamplesLoaded(session.id) ?: session
+    }
+
+    val cellSiteCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val csvText = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    .orEmpty()
+                val parsed = CellSiteOverlay.parseCsv(csvText)
+                if (parsed.error != null || parsed.sites.isEmpty()) {
+                    Toast.makeText(
+                        context,
+                        parsed.error ?: "No valid cell sites found in CSV.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    kmzExportOptions = kmzExportOptions.copy(cellSites = parsed.sites)
+                    Toast.makeText(
+                        context,
+                        "Loaded ${parsed.sites.size} cell sectors for KMZ overlay.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Failed to read Cell Site CSV: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     val kmzLauncher = rememberLauncherForActivityResult(
@@ -868,6 +899,45 @@ fun SessionsScreen(
                                     color = Color(0xFF94A3B8),
                                     fontSize = 11.sp
                                 )
+                            }
+                        }
+
+                        HorizontalDivider(color = Color(0xFF334155), thickness = 0.8.dp)
+                        Text(
+                            text = "CELL SITE / SECTOR OVERLAY",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    cellSiteCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (kmzExportOptions.cellSites.isEmpty()) {
+                                        "Import Cell Sites (.csv)"
+                                    } else {
+                                        "Sites: ${kmzExportOptions.cellSites.size} Sectors"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF38BDF8)
+                                )
+                            }
+                            if (kmzExportOptions.cellSites.isNotEmpty()) {
+                                TextButton(
+                                    onClick = {
+                                        kmzExportOptions = kmzExportOptions.copy(cellSites = emptyList())
+                                    }
+                                ) {
+                                    Text("CLEAR", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                                }
                             }
                         }
                     }
