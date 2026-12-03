@@ -10,6 +10,7 @@ import { inflateRawSync } from 'node:zlib';
 const require = createRequire(import.meta.url);
 const cellSitesApi = require('../noc-dashboard/cell-sites.js');
 const kmzApi = require('../noc-dashboard/kmz-export.js');
+const pdfApi = require('../noc-dashboard/pdf-report.js');
 const backupApi = require('../noc-dashboard/backup-export.js');
 
 // Helper: parse a PKZIP Uint8Array and return Map<filename, Uint8Array>
@@ -116,3 +117,57 @@ console.log('NOC_KMZ_AND_CELLSITES_TESTS_PASS', {
   sizeBytes: res.sizeBytes,
   entries: Array.from(entries.keys())
 });
+
+// 3. Test 5-mode KMZ export (SINR & TECH)
+const techRes = await backupApi.runBackupExport({
+  format: 'kmz',
+  colorMode: 'tech',
+  sessions: [{ sessionId: 'sess_1', sessionName: 'NongKhai_Run', vehicleId: 'DT-01', sampleCount: 3 }],
+  localSamplesBySessionId: localSamples,
+  kmzApi,
+  triggerDownload: false
+});
+assert.ok(techRes.filename.endsWith('_tech.kmz'), `Expected _tech.kmz filename, got ${techRes.filename}`);
+const techEntries = unzipBytes(techRes.parts[0]);
+const techKml = new TextDecoder().decode(techEntries.get('doc.kml'));
+assert.ok(techKml.includes('RADIO ACCESS TECHNOLOGY'));
+assert.ok(techKml.includes('ffd4b606'), 'Tech mode must include 5G NSA cyan color');
+assert.ok(techKml.includes('fff6823b'), 'Tech mode must include LTE blue color');
+
+const sinrRes = await backupApi.runBackupExport({
+  format: 'kmz',
+  colorMode: 'sinr',
+  sessions: [{ sessionId: 'sess_1', sessionName: 'NongKhai_Run', vehicleId: 'DT-01', sampleCount: 3 }],
+  localSamplesBySessionId: localSamples,
+  kmzApi,
+  triggerDownload: false
+});
+assert.ok(sinrRes.filename.endsWith('_sinr.kmz'));
+const sinrKml = new TextDecoder().decode(unzipBytes(sinrRes.parts[0]).get('doc.kml'));
+assert.ok(sinrKml.includes('SINR NOISE RATIO (dB)'));
+
+// 4. Test NOC A4 Vector PDF Acceptance Report
+const pdfRes = await backupApi.runBackupExport({
+  format: 'pdf',
+  sessions: [{ sessionId: 'sess_1', sessionName: 'NongKhai_Run', vehicleId: 'DT-01', sampleCount: 3 }],
+  localSamplesBySessionId: localSamples,
+  cellSites: parsed.sites,
+  cellSitesApi,
+  pdfApi,
+  triggerDownload: false
+});
+assert.equal(pdfRes.format, 'pdf');
+assert.ok(pdfRes.reportModel.hasSim2);
+assert.equal(pdfRes.reportModel.tierStats.length, 5);
+assert.equal(pdfRes.reportModel.cellSiteSummary.swap, 1);
+assert.ok(pdfRes.parts[0].includes('Coverage Quality Tier Distribution'));
+assert.ok(pdfRes.parts[0].includes('route-svg'));
+
+// 5. Test Cell Site Firebase cloud sync payload round-trip
+const payload = cellSitesApi.buildCellSitesCloudPayload(parsed.sites, 'NOC Test', 1796265000000);
+const restored = cellSitesApi.parseCellSitesCloudPayload(payload);
+assert.equal(restored.updatedAt, 1796265000000);
+assert.equal(restored.sites.length, 1);
+assert.equal(restored.sites[0].siteName, 'NK_EAST_01');
+
+console.log('NOC_V1_19_ALL_TESTS_PASS');

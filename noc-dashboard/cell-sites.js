@@ -378,22 +378,119 @@
     return parts.join('');
   }
 
-  function loadStoredCellSites() {
+  function buildCellSitesCloudPayload(sites, source = 'NOC Dashboard v1.19.0', updatedAt = Date.now()) {
+    const clean = (Array.isArray(sites) ? sites : []).map((s) => ({
+      siteName: String(s.siteName || 'Site'),
+      lat: Number(s.lat),
+      lon: Number(s.lon),
+      azimuth: Number(s.azimuth || 0),
+      pci: s.pci !== null && s.pci !== undefined ? Math.round(Number(s.pci)) : null,
+      beamwidth: Number(s.beamwidth || 65),
+      radiusM: Number(s.radiusM || 400),
+      band: String(s.band || ''),
+      operator: String(s.operator || '')
+    }));
+    return {
+      updatedAt: Number(updatedAt) || Date.now(),
+      source: String(source || 'NOC Dashboard'),
+      count: clean.length,
+      sites: clean
+    };
+  }
+
+  function parseCellSitesCloudPayload(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const updatedAt = Number(raw.updatedAt) || 0;
+    const source = String(raw.source || 'Cloud');
+    const rawList = Array.isArray(raw.sites) ? raw.sites : [];
+    const sites = [];
+    for (let i = 0; i < rawList.length; i++) {
+      const o = rawList[i];
+      if (!o || typeof o !== 'object') continue;
+      const lat = toNum(o.lat ?? o.latitude);
+      const lon = toNum(o.lon ?? o.longitude);
+      if (lat === null || lon === null) continue;
+      const pciNum = toNum(o.pci);
+      const azNum = toNum(o.azimuth);
+      const bwNum = toNum(o.beamwidth);
+      const radNum = toNum(o.radiusM ?? o.radiusMeters);
+      const siteName = String(o.siteName || `Site_${i + 1}`);
+      const azimuth = azNum === null ? 0 : ((azNum % 360) + 360) % 360;
+      const pci = pciNum !== null ? Math.round(pciNum) : null;
+      sites.push({
+        id: `${siteName}_${pci ?? 'x'}_${azimuth}_${i}`,
+        siteName,
+        lat,
+        lon,
+        azimuth,
+        pci,
+        beamwidth: bwNum !== null && bwNum >= 5 && bwNum <= 360 ? bwNum : 65,
+        radiusM: radNum !== null && radNum >= 50 && radNum <= 10000 ? radNum : 400,
+        band: String(o.band || ''),
+        operator: String(o.operator || '')
+      });
+    }
+    return { updatedAt, source, sites };
+  }
+
+  function buildFirebaseCellSitesUrl(firebaseUrl, token = '') {
+    const cleanUrl = String(firebaseUrl || '').trim().replace(/\/+$/, '');
+    if (!cleanUrl) return null;
+    const cleanToken = String(token || '').trim();
+    const auth = cleanToken ? `?auth=${encodeURIComponent(cleanToken)}` : '';
+    return `${cleanUrl}/fleet/cellSites.json${auth}`;
+  }
+
+  async function fetchCellSitesFromFirebase(firebaseUrl, token = '', fetchImpl = null) {
+    const url = buildFirebaseCellSitesUrl(firebaseUrl, token);
+    const fetcher = fetchImpl || (typeof fetch === 'function' ? fetch : null);
+    if (!url || !fetcher) return null;
+    const resp = await fetcher(url, { method: 'GET', headers: { Accept: 'application/json' } });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    return parseCellSitesCloudPayload(json);
+  }
+
+  async function pushCellSitesToFirebase(firebaseUrl, token = '', sites = [], source = 'NOC Dashboard v1.19.0', fetchImpl = null) {
+    const url = buildFirebaseCellSitesUrl(firebaseUrl, token);
+    const fetcher = fetchImpl || (typeof fetch === 'function' ? fetch : null);
+    if (!url || !fetcher) return { ok: false, updatedAt: Date.now() };
+    const payload = buildCellSitesCloudPayload(sites, source);
+    const resp = await fetcher(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return { ok: resp.ok, updatedAt: payload.updatedAt, payload };
+  }
+
+  function loadStoredCellSitesState() {
     try {
-      if (typeof localStorage === 'undefined') return [];
+      if (typeof localStorage === 'undefined') return { sites: [], updatedAt: 0 };
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
+      if (!raw) return { sites: [], updatedAt: 0 };
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      if (Array.isArray(parsed)) return { sites: parsed, updatedAt: 0 };
+      if (parsed && Array.isArray(parsed.sites)) {
+        return { sites: parsed.sites, updatedAt: Number(parsed.updatedAt) || 0 };
+      }
+      return { sites: [], updatedAt: 0 };
     } catch {
-      return [];
+      return { sites: [], updatedAt: 0 };
     }
   }
 
-  function saveStoredCellSites(sites) {
+  function loadStoredCellSites() {
+    return loadStoredCellSitesState().sites;
+  }
+
+  function saveStoredCellSites(sites, updatedAt = Date.now()) {
     try {
       if (typeof localStorage === 'undefined') return;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.isArray(sites) ? sites : []));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ updatedAt: Number(updatedAt) || Date.now(), sites: Array.isArray(sites) ? sites : [] })
+      );
     } catch {
       // Ignore storage quota errors
     }
@@ -411,6 +508,11 @@
     analyzeServingLinks,
     buildCellSitesKmlStylesXml,
     buildCellSitesKmlXml,
+    buildCellSitesCloudPayload,
+    parseCellSitesCloudPayload,
+    fetchCellSitesFromFirebase,
+    pushCellSitesToFirebase,
+    loadStoredCellSitesState,
     loadStoredCellSites,
     saveStoredCellSites
   };

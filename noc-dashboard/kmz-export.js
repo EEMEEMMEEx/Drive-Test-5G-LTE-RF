@@ -16,13 +16,147 @@
   const SIM1_LINE_WIDTH = 6;
   const SIM2_LINE_WIDTH = 14;
 
-  const RSRP_TIERS = [
-    { key: 1, label: '≥ -85 dBm (Excellent)', hex: '#10b981', kml: 'ff81b910', rgba: [16, 185, 129, 255] },
-    { key: 2, label: '-85 to -95 dBm (Good)', hex: '#22c55e', kml: 'ff5ec522', rgba: [34, 197, 94, 255] },
-    { key: 3, label: '-95 to -105 dBm (Fair)', hex: '#eab308', kml: 'ff08b3ea', rgba: [234, 179, 8, 255] },
-    { key: 4, label: '-105 to -115 dBm (Poor)', hex: '#f97316', kml: 'ff1673f9', rgba: [249, 115, 22, 255] },
-    { key: 5, label: '< -115 dBm (Bad)', hex: '#ef4444', kml: 'ff4444ef', rgba: [239, 68, 68, 255] }
-  ];
+  const QUALITY_COLORS = {
+    1: { hex: '#10b981', kml: 'ff81b910', rgba: [16, 185, 129, 255] },
+    2: { hex: '#22c55e', kml: 'ff5ec522', rgba: [34, 197, 94, 255] },
+    3: { hex: '#eab308', kml: 'ff08b3ea', rgba: [234, 179, 8, 255] },
+    4: { hex: '#f97316', kml: 'ff1673f9', rgba: [249, 115, 22, 255] },
+    5: { hex: '#ef4444', kml: 'ff4444ef', rgba: [239, 68, 68, 255] }
+  };
+
+  const KMZ_COLOR_MODES = {
+    rsrp: {
+      id: 'rsrp',
+      label: 'RSRP',
+      legendTitle: 'RSRP SIGNAL LEVEL (dBm)',
+      tiers: [
+        { key: 1, label: '≥ -85 dBm (Excellent)', ...QUALITY_COLORS[1] },
+        { key: 2, label: '-85 to -95 dBm (Good)', ...QUALITY_COLORS[2] },
+        { key: 3, label: '-95 to -105 dBm (Fair)', ...QUALITY_COLORS[3] },
+        { key: 4, label: '-105 to -115 dBm (Poor)', ...QUALITY_COLORS[4] },
+        { key: 5, label: '< -115 dBm (Bad)', ...QUALITY_COLORS[5] }
+      ]
+    },
+    rsrq: {
+      id: 'rsrq',
+      label: 'RSRQ',
+      legendTitle: 'RSRQ QUALITY (dB)',
+      tiers: [
+        { key: 1, label: '≥ -10 dB (Excellent)', ...QUALITY_COLORS[1] },
+        { key: 2, label: '-10 to -15 dB (Good)', ...QUALITY_COLORS[2] },
+        { key: 3, label: '-15 to -19 dB (Fair)', ...QUALITY_COLORS[3] },
+        { key: 5, label: '< -19 dB (Poor)', ...QUALITY_COLORS[5] }
+      ]
+    },
+    sinr: {
+      id: 'sinr',
+      label: 'SINR',
+      legendTitle: 'SINR NOISE RATIO (dB)',
+      tiers: [
+        { key: 1, label: '≥ 20 dB (Excellent)', ...QUALITY_COLORS[1] },
+        { key: 2, label: '13 to 20 dB (Good)', ...QUALITY_COLORS[2] },
+        { key: 3, label: '5 to 13 dB (Fair)', ...QUALITY_COLORS[3] },
+        { key: 4, label: '0 to 5 dB (Poor)', ...QUALITY_COLORS[4] },
+        { key: 5, label: '< 0 dB (Bad)', ...QUALITY_COLORS[5] }
+      ]
+    },
+    tech: {
+      id: 'tech',
+      label: 'TECH',
+      legendTitle: 'RADIO ACCESS TECHNOLOGY',
+      tiers: [
+        { key: 1, label: '5G SA', hex: '#10b981', kml: 'ff81b910', rgba: [16, 185, 129, 255] },
+        { key: 2, label: '5G NSA', hex: '#06b6d4', kml: 'ffd4b606', rgba: [6, 182, 212, 255] },
+        { key: 3, label: 'LTE', hex: '#3b82f6', kml: 'fff6823b', rgba: [59, 130, 246, 255] },
+        { key: 4, label: 'Unknown', hex: '#64748b', kml: 'ff8b7464', rgba: [100, 116, 139, 255] }
+      ]
+    },
+    speed: {
+      id: 'speed',
+      label: 'SPEED',
+      legendTitle: 'VEHICLE SPEED (km/h)',
+      tiers: [
+        { key: 1, label: '< 20 km/h (Idle)', hex: '#22d3ee', kml: 'ffeed322', rgba: [34, 211, 238, 255] },
+        { key: 2, label: '20 to 40 km/h (Urban)', hex: '#34d399', kml: 'ff99d334', rgba: [52, 211, 153, 255] },
+        { key: 3, label: '40 to 60 km/h (Suburban)', hex: '#facc15', kml: 'ff15ccfa', rgba: [250, 204, 21, 255] },
+        { key: 4, label: '60 to 80 km/h (Arterial)', hex: '#fb923c', kml: 'ff3c92fb', rgba: [251, 146, 60, 255] },
+        { key: 5, label: '≥ 80 km/h (Highway)', hex: '#ef4444', kml: 'ff4444ef', rgba: [239, 68, 68, 255] }
+      ]
+    }
+  };
+
+  const RSRP_TIERS = KMZ_COLOR_MODES.rsrp.tiers;
+
+  function resolveColorMode(modeId) {
+    const key = String(modeId || 'rsrp').toLowerCase().trim();
+    return KMZ_COLOR_MODES[key] || KMZ_COLOR_MODES.rsrp;
+  }
+
+  function sampleLegendKey(sample, modeId, simIndex) {
+    const isS2 = simIndex === 2;
+    const m = String(modeId || 'rsrp').toLowerCase();
+    if (m === 'rsrq') {
+      const v = sample[isS2 ? 'sim2Rsrq' : 'rsrq'];
+      if (v == null || !Number.isFinite(Number(v))) return null;
+      const n = Number(v);
+      return n >= -10 ? 1 : n >= -15 ? 2 : n >= -19 ? 3 : 5;
+    }
+    if (m === 'sinr') {
+      const v = sample[isS2 ? 'sim2Sinr' : 'sinr'];
+      if (v == null || !Number.isFinite(Number(v))) return null;
+      const n = Number(v);
+      return n >= 20 ? 1 : n >= 13 ? 2 : n >= 5 ? 3 : n >= 0 ? 4 : 5;
+    }
+    if (m === 'tech') {
+      const rat = String(sample[isS2 ? 'sim2Rat' : 'rat'] || '').toUpperCase();
+      if (!rat) return null;
+      if (rat.includes('SA') && !rat.includes('NSA')) return 1;
+      if (rat.includes('NSA') || rat.includes('5G')) return 2;
+      if (rat.includes('LTE') || rat.includes('4G')) return 3;
+      return 4;
+    }
+    if (m === 'speed') {
+      const v = Number(sample.speedKmh);
+      if (!Number.isFinite(v)) return 1;
+      return v < 20 ? 1 : v < 40 ? 2 : v < 60 ? 3 : v < 80 ? 4 : 5;
+    }
+    const v = sample[isS2 ? 'sim2Rsrp' : 'rsrp'];
+    if (v == null || !Number.isFinite(Number(v))) return null;
+    return rsrpTierIndex(v);
+  }
+
+  function computeModeTierStats(allSamples, modeId, hasSim2) {
+    const modeSpec = resolveColorMode(modeId);
+    const c1 = new Map();
+    const c2 = new Map();
+    let t1 = 0;
+    let t2 = 0;
+    for (const p of allSamples) {
+      const k1 = sampleLegendKey(p, modeSpec.id, 1);
+      if (k1 != null) {
+        c1.set(k1, (c1.get(k1) || 0) + 1);
+        t1++;
+      }
+      if (hasSim2) {
+        const k2 = sampleLegendKey(p, modeSpec.id, 2);
+        if (k2 != null) {
+          c2.set(k2, (c2.get(k2) || 0) + 1);
+          t2++;
+        }
+      }
+    }
+    return modeSpec.tiers.map((tier) => {
+      const n1 = c1.get(tier.key) || 0;
+      const n2 = c2.get(tier.key) || 0;
+      return {
+        ...tier,
+        sim1Count: n1,
+        sim1Pct: t1 > 0 ? (n1 * 100) / t1 : 0,
+        sim2Count: n2,
+        sim2Pct: t2 > 0 ? (n2 * 100) / t2 : 0
+      };
+    });
+  }
 
   const CRC_TABLE = (() => {
     const t = new Uint32Array(256);
@@ -330,7 +464,7 @@
     return png;
   }
 
-  async function renderLegendPng(sim1Label, sim2Label, hasSim2, tierStats) {
+  async function renderLegendPng(sim1Label, sim2Label, hasSim2, tierStats, title = 'RSRP SIGNAL LEVEL (dBm)') {
     const logicalW = hasSim2 ? 432 : 352;
     const logicalH = (hasSim2 ? 96 : 76) + tierStats.length * 28 + 16;
 
@@ -354,7 +488,7 @@
           ctx.fillStyle = '#94a3b8';
           ctx.font = '700 12.5px Inter, "Segoe UI", Arial, sans-serif';
           ctx.textAlign = 'left';
-          ctx.fillText('RSRP SIGNAL LEVEL (dBm)', 18, 30);
+          ctx.fillText(title, 18, 30);
 
           const subtitle = hasSim2
             ? `${truncateText(sim1Label, 22)}  |  ${truncateText(sim2Label || 'SIM 2', 22)}`
@@ -425,7 +559,7 @@
     return { width: logicalW, height: logicalH, pngBytes: fallback };
   }
 
-  function buildLegendOverlayXml(sim1Label, sim2Label, hasSim2, tierStats, width, height) {
+  function buildLegendOverlayXml(sim1Label, sim2Label, hasSim2, tierStats, width, height, modeSpec = KMZ_COLOR_MODES.rsrp) {
     const rows = tierStats
       .map((s) => {
         const sim2Col = hasSim2
@@ -439,12 +573,13 @@
       .join('');
     const pctHdr = hasSim2 ? '<th>SIM 1</th><th>SIM 2</th>' : '<th>Share</th>';
     const sub = escapeXml(hasSim2 ? `${sim1Label} | ${sim2Label || 'SIM 2'}` : sim1Label);
+    const legendName = modeSpec.id === 'rsrp' ? 'RSRP Signal Legend' : `${modeSpec.label} Signal Legend`;
     return (
       '  <ScreenOverlay>\n' +
-      '    <name>RSRP Signal Legend</name>\n' +
+      `    <name>${escapeXml(legendName)}</name>\n` +
       '    <description><![CDATA[\n' +
       '      <div style="font-family:Arial,sans-serif; color:#0f172a;">\n' +
-      '        <b>RSRP SIGNAL LEVEL (dBm)</b><br/>\n' +
+      `        <b>${escapeXml(modeSpec.legendTitle)}</b><br/>\n` +
       `        <span style="font-size:11px; color:#475569;">${sub}</span>\n` +
       '        <table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse; margin-top:6px; font-size:12px;">\n' +
       `          <tr><th>Color</th><th>Range</th>${pctHdr}</tr>\n` +
@@ -461,7 +596,7 @@
     );
   }
 
-  function buildSimLayerXml(samples, simIndex, sessionLabel) {
+  function buildSimLayerXml(samples, simIndex, sessionLabel, modeSpec = KMZ_COLOR_MODES.rsrp) {
     const isS2 = simIndex === 2;
     const rsrpKey = isS2 ? 'sim2Rsrp' : 'rsrp';
     const ratKey = isS2 ? 'sim2Rat' : 'rat';
@@ -475,6 +610,7 @@
     const linePrefix = isS2 ? 'line_s2_tier' : 'line_tier';
     const pointPrefix = isS2 ? 'point_s2_tier' : 'point_tier';
     const hdrBg = isS2 ? '#312e81' : '#1e293b';
+    const defaultKey = modeSpec.tiers[modeSpec.tiers.length - 1].key;
 
     const simSamples = samples.filter((p) => p[rsrpKey] != null || p[ratKey] != null);
     if (simSamples.length === 0) return '';
@@ -489,12 +625,15 @@
       const p2 = simSamples[i + 1];
       if (p2.ts - p1.ts > 300000) continue;
       const rsrp = p1[rsrpKey] ?? p2[rsrpKey] ?? -120;
-      const tier = rsrpTierIndex(rsrp);
+      const styleKey =
+        sampleLegendKey(p1, modeSpec.id, simIndex) ??
+        sampleLegendKey(p2, modeSpec.id, simIndex) ??
+        defaultKey;
       const alt1 = Number(p1.alt || 0).toFixed(1);
       const alt2 = Number(p2.alt || 0).toFixed(1);
       parts.push(
         `<Placemark><name>S${simIndex} #${i} (${rsrp} dBm)</name>` +
-        `<styleUrl>#${linePrefix}${tier}</styleUrl>` +
+        `<styleUrl>#${linePrefix}${styleKey}</styleUrl>` +
         `<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>` +
         `${p1.lon},${p1.lat},${alt1} ${p2.lon},${p2.lat},${alt2}` +
         `</coordinates></LineString></Placemark>\n`
@@ -506,8 +645,8 @@
     parts.push(`        <Folder><name>SIM ${simIndex} · Survey Points</name>\n`);
     for (const p of simSamples) {
       const rsrp = p[rsrpKey] != null ? Math.round(Number(p[rsrpKey])) : -140;
-      const tier = rsrpTierIndex(rsrp);
-      const hex = RSRP_TIERS[tier - 1].hex;
+      const styleKey = sampleLegendKey(p, modeSpec.id, simIndex) ?? defaultKey;
+      const hex = RSRP_TIERS[rsrpTierIndex(rsrp) - 1].hex;
       const rat = escapeXml(p[ratKey] || 'Unknown');
       const pci = p[pciKey] ?? 0;
       const band = escapeXml(p[bandKey] || 'N/A');
@@ -523,7 +662,7 @@
 
       parts.push(
         `<Placemark><name>SIM ${simIndex} · ${rat} PCI:${pci} (${rsrp}dBm)</name>` +
-        `<styleUrl>#${pointPrefix}${tier}</styleUrl>` +
+        `<styleUrl>#${pointPrefix}${styleKey}</styleUrl>` +
         `<description><![CDATA[<div style="font-family:Arial,sans-serif;min-width:230px;color:#0f172a;">` +
         `<div style="background:${hdrBg};color:#fff;padding:6px 10px;"><b>${simName} — ${rat}</b><br/>` +
         `<span style="font-size:11px;color:#94a3b8;">${local} · ${op} · ${escapeXml(sessionLabel)}</span></div>` +
@@ -610,9 +749,10 @@
     const sessions = Array.isArray(collection?.sessions) ? collection.sessions : [];
     const cellSites = Array.isArray(context.cellSites) ? context.cellSites : [];
     const cellSiteApi = context.cellSitesApi || global.NOCCellSites || null;
+    const modeSpec = resolveColorMode(context.colorMode || 'rsrp');
 
-    const sim1Rsrps = [];
-    const sim2Rsrps = [];
+    const allSamples = [];
+    let hasSim2 = false;
     let sim1Op = '';
     let sim2Op = '';
     const linkCandidates = [];
@@ -620,9 +760,9 @@
     for (const sess of sessions) {
       for (const p of sess.samples || []) {
         if (p.lat == null || p.lon == null) continue;
-        if (p.rsrp != null) sim1Rsrps.push(Number(p.rsrp));
+        allSamples.push(p);
         if (!sim1Op && p.operator) sim1Op = String(p.operator);
-        if (p.sim2Rsrp != null) sim2Rsrps.push(Number(p.sim2Rsrp));
+        if (p.sim2Rsrp != null || p.sim2Rat != null) hasSim2 = true;
         if (!sim2Op && p.sim2Operator) sim2Op = String(p.sim2Operator);
         if (cellSites.length > 0) {
           if (p.pci != null) linkCandidates.push({ lat: p.lat, lon: p.lon, pci: p.pci, rsrp: p.rsrp, simIndex: 1 });
@@ -631,22 +771,21 @@
       }
     }
 
-    const hasSim2 = sim2Rsrps.length > 0;
     const sim1Label = sim1Op ? `SIM 1 — ${sim1Op}` : 'SIM 1';
     const sim2Label = hasSim2 ? (sim2Op ? `SIM 2 — ${sim2Op}` : 'SIM 2') : null;
-    const tierStats = computeTierStats(sim1Rsrps, sim2Rsrps);
-    const legend = await renderLegendPng(sim1Label, sim2Label, hasSim2, tierStats);
+    const tierStats = computeModeTierStats(allSamples, modeSpec.id, hasSim2);
+    const legend = await renderLegendPng(sim1Label, sim2Label, hasSim2, tierStats, modeSpec.legendTitle);
 
     const kmlParts = [];
     kmlParts.push(
       '<?xml version="1.0" encoding="UTF-8"?>\n' +
       '<kml xmlns="http://www.opengis.net/kml/2.2">\n' +
       '<Document>\n' +
-      `  <name>${escapeXml(context.docName || 'Drive Test NOC Export')}</name>\n` +
-      `  <description>${escapeXml(`${collection.totalSamples || 0} samples across ${sessions.length} session(s) · NOC v${context.consoleVersion || '1.18.0'}`)}</description>\n`
+      `  <name>${escapeXml(context.docName || `Drive Test NOC Export (${modeSpec.label})`)}</name>\n` +
+      `  <description>${escapeXml(`${collection.totalSamples || 0} samples across ${sessions.length} session(s) · Mode: ${modeSpec.legendTitle} · NOC v${context.consoleVersion || '1.19.0'}`)}</description>\n`
     );
 
-    for (const tier of RSRP_TIERS) {
+    for (const tier of modeSpec.tiers) {
       kmlParts.push(
         `  <Style id="line_tier${tier.key}"><LineStyle><color>${tier.kml}</color><width>${SIM1_LINE_WIDTH}</width></LineStyle></Style>\n` +
         `  <Style id="point_tier${tier.key}"><IconStyle><color>${tier.kml}</color><scale>0.6</scale>` +
@@ -655,7 +794,7 @@
       );
     }
     if (hasSim2) {
-      for (const tier of RSRP_TIERS) {
+      for (const tier of modeSpec.tiers) {
         kmlParts.push(
           `  <Style id="line_s2_tier${tier.key}"><LineStyle><color>${tier.kml}</color><width>${SIM2_LINE_WIDTH}</width></LineStyle></Style>\n` +
           `  <Style id="point_s2_tier${tier.key}"><IconStyle><color>${tier.kml}</color><scale>0.6</scale>` +
@@ -676,7 +815,7 @@
       kmlParts.push(cellSiteApi.buildCellSitesKmlStylesXml());
     }
 
-    kmlParts.push(buildLegendOverlayXml(sim1Label, sim2Label, hasSim2, tierStats, legend.width, legend.height));
+    kmlParts.push(buildLegendOverlayXml(sim1Label, sim2Label, hasSim2, tierStats, legend.width, legend.height, modeSpec));
 
     if (cellSites.length > 0 && cellSiteApi) {
       const linkResult = cellSiteApi.analyzeServingLinks(linkCandidates, cellSites);
@@ -700,8 +839,8 @@
         `    <Placemark><name>END (${formatLocalBangkok(last.ts)})</name><styleUrl>#marker_end</styleUrl>` +
         `<Point><coordinates>${last.lon},${last.lat},${Number(last.alt || 0).toFixed(1)}</coordinates></Point></Placemark>\n`
       );
-      if (hasSim2) kmlParts.push(buildSimLayerXml(valid, 2, label));
-      kmlParts.push(buildSimLayerXml(valid, 1, label));
+      if (hasSim2) kmlParts.push(buildSimLayerXml(valid, 2, label, modeSpec));
+      kmlParts.push(buildSimLayerXml(valid, 1, label, modeSpec));
       kmlParts.push('  </Folder>\n');
     }
 
@@ -713,14 +852,18 @@
       { name: LEGEND_ENTRY_PATH, data: legend.pngBytes }
     ]);
 
-    return { zipBytes, kmlText, legendWidth: legend.width, legendHeight: legend.height, tierStats };
+    return { zipBytes, kmlText, legendWidth: legend.width, legendHeight: legend.height, tierStats, colorMode: modeSpec.id };
   }
 
   const api = {
     LEGEND_ENTRY_PATH,
+    KMZ_COLOR_MODES,
     RSRP_TIERS,
+    resolveColorMode,
+    sampleLegendKey,
     rsrpTierIndex,
     computeTierStats,
+    computeModeTierStats,
     buildZipBytes,
     renderLegendPng,
     buildKmzArchive

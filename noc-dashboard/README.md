@@ -1,4 +1,4 @@
-# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.18.0`)
+# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.19.0`)
 
 Web Console สำหรับศูนย์ปฏิบัติการโครงข่าย (Network Operations Center — NOC) แสดงตำแหน่งรถทดสอบสัญญาณภาคสนามแบบ Real-Time พร้อมวิเคราะห์ค่า RF Telemetry 5G NR / LTE แบบ Dual-SIM, เล่นข้อมูลย้อนหลัง (Historical Session Playback) และสร้างแผนที่ความครอบคลุมสัญญาณ (Multi-Vehicle Coverage Heatmap) อัตโนมัติโดยไม่ต้องมีขั้นตอน build
 
@@ -100,7 +100,7 @@ npx wrangler deploy
 
 ---
 
-## วิธีเชื่อมต่อกับแอป Android (`Drive Test LTE/5G v1.16.0`)
+## วิธีเชื่อมต่อกับแอป Android (`Drive Test LTE/5G v1.17.0`)
 
 1. เปิดแอป **Drive Test LTE/5G** บนมือถือ (ตั้งค่า Firebase RTDB และการสตรีม Telemetry ไว้พร้อมใช้งาน)
 2. ระบบจะจอง **Vehicle ID** ที่ไม่ซ้ำกันอัตโนมัติผ่าน `/fleet/vehicleClaims` (สามารถแก้ไขชื่อ/รหัสรถได้ในแท็บ **Settings**)

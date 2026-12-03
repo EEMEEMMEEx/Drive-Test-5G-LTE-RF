@@ -25,6 +25,11 @@
       "trails": {
         ".read": true,
         ".write": true
+      },
+      "cellSites": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.hasChildren(['updatedAt']) && newData.child('updatedAt').isNumber()"
       }
     }
   }

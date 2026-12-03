@@ -1,5 +1,5 @@
 /**
- * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.18.0
+ * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.19.0
  *
  * Read-only backup exporter for Firebase RTDB archived sessions (/fleet/sessions & /fleet/trails).
  * Features:
@@ -98,7 +98,7 @@
   /**
    * Generate backup filename following: drive-test-backup_YYYY-MM-DD_HH-mm.<ext>
    */
-  function formatBackupFilename(format = 'json', date = new Date()) {
+  function formatBackupFilename(format = 'json', date = new Date(), colorMode = 'rsrp') {
     const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
     const yyyy = String(d.getFullYear());
     const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -106,8 +106,10 @@
     const hh = String(d.getHours()).padStart(2, '0');
     const min = String(d.getMinutes()).padStart(2, '0');
     const rawFmt = String(format).toLowerCase();
-    const ext = rawFmt === 'csv' ? 'csv' : rawFmt === 'kmz' ? 'kmz' : 'json';
-    return `drive-test-backup_${yyyy}-${mm}-${dd}_${hh}-${min}.${ext}`;
+    const ext = rawFmt === 'csv' ? 'csv' : rawFmt === 'kmz' ? 'kmz' : rawFmt === 'pdf' ? 'pdf' : 'json';
+    const modeClean = String(colorMode || 'rsrp').toLowerCase().trim();
+    const modeSuffix = ext === 'kmz' && modeClean && modeClean !== 'rsrp' ? `_${modeClean}` : '';
+    return `drive-test-backup_${yyyy}-${mm}-${dd}_${hh}-${min}${modeSuffix}.${ext}`;
   }
 
   /**
@@ -697,7 +699,7 @@
     const headerMeta = {
       schemaVersion: BACKUP_SCHEMA_VERSION,
       format: 'drive-test-noc-backup-json',
-      consoleVersion: context.consoleVersion || '1.18.0',
+      consoleVersion: context.consoleVersion || '1.19.0',
       readOnly: true,
       exportedAt: exportedAt.getTime(),
       exportedAtIso: exportedAt.toISOString(),
@@ -873,9 +875,10 @@
    */
   async function runBackupExport(options = {}) {
     const rawFmt = String(options.format || 'json').toLowerCase();
-    const format = rawFmt === 'csv' ? 'csv' : rawFmt === 'kmz' ? 'kmz' : 'json';
+    const format = rawFmt === 'csv' ? 'csv' : rawFmt === 'kmz' ? 'kmz' : rawFmt === 'pdf' ? 'pdf' : 'json';
+    const colorMode = String(options.colorMode || 'rsrp').toLowerCase();
     const exportedAt = options.exportedAt instanceof Date ? options.exportedAt : new Date();
-    const filename = formatBackupFilename(format, exportedAt);
+    const filename = formatBackupFilename(format, exportedAt, colorMode);
     const targetSessions = Array.isArray(options.sessions) ? options.sessions : [];
 
     if (targetSessions.length === 0) {
@@ -917,7 +920,7 @@
 
     const serializerContext = {
       exportedAt,
-      consoleVersion: options.consoleVersion || '1.18.0',
+      consoleVersion: options.consoleVersion || '1.19.0',
       firebaseUrl: options.firebaseUrl,
       scope: options.scope || 'all',
       vehicleId: options.vehicleId || null,
@@ -925,10 +928,34 @@
       sortMode: options.sortMode || 'date-desc',
       selectedSessionId: options.selectedSessionId || null,
       requestedSessionCount: targetSessions.length,
+      colorMode,
       cellSites: Array.isArray(options.cellSites) ? options.cellSites : [],
       cellSitesApi: options.cellSitesApi || global.NOCCellSites || null,
       signal: options.signal
     };
+
+    if (format === 'pdf') {
+      const pdfApi = options.pdfApi || global.NOCPdfReport;
+      if (!pdfApi || typeof pdfApi.openPrintablePdfReport !== 'function') {
+        throw new Error('PDF report module (pdf-report.js) is not loaded.');
+      }
+      const report =
+        options.triggerDownload === false
+          ? { model: pdfApi.computeReportModel(collection, serializerContext), html: pdfApi.buildPrintableReportHtml(pdfApi.computeReportModel(collection, serializerContext)) }
+          : pdfApi.openPrintablePdfReport(collection, serializerContext);
+      return {
+        format: 'pdf',
+        filename,
+        mimeType: 'text/html;charset=utf-8',
+        sizeBytes: report.html.length,
+        requestedSessions: targetSessions.length,
+        exportedSessions: collection.sessions.length,
+        failedSessions: collection.failedSessions,
+        totalSamples: collection.totalSamples,
+        parts: [report.html],
+        reportModel: report.model
+      };
+    }
 
     let mimeType = 'application/json;charset=utf-8';
     let parts;

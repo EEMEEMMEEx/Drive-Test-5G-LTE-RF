@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.18.0</title>
+  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.19.0</title>
   <meta name="description" content="Real-time 5G NR / LTE Live Fleet Telemetry Console with Dual-SIM RF Inspector, Historical Session Playback, and IDW Coverage Heatmap.">
   <meta name="theme-color" content="#0b1120">
   <meta name="color-scheme" content="dark">
@@ -36,7 +36,7 @@
         <div class="radar-pulse" aria-hidden="true"></div>
         <div class="brand-text">
           <h1>DRIVE TEST LTE / 5G</h1>
-          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.18.0</span>
+          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.19.0</span>
         </div>
       </div>
 
@@ -731,6 +731,17 @@
           </div>
         </button>
 
+        <div class="kmz-mode-row" role="radiogroup" aria-label="KMZ color mode">
+          <span class="kmz-mode-label">KMZ COLOR</span>
+          <div class="kmz-mode-chips">
+            <button type="button" class="kmz-mode-chip active" data-kmz-mode="rsrp">RSRP</button>
+            <button type="button" class="kmz-mode-chip" data-kmz-mode="rsrq">RSRQ</button>
+            <button type="button" class="kmz-mode-chip" data-kmz-mode="sinr">SINR</button>
+            <button type="button" class="kmz-mode-chip" data-kmz-mode="tech">5G/LTE</button>
+            <button type="button" class="kmz-mode-chip" data-kmz-mode="speed">SPEED</button>
+          </div>
+        </div>
+
         <button type="button" class="backup-format-btn backup-format-btn--kmz" id="btn-export-kmz">
           <div class="backup-format-icon" aria-hidden="true">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -741,7 +752,21 @@
           </div>
           <div class="backup-format-meta">
             <span class="backup-format-title">Google Earth KMZ (.kmz)</span>
-            <span class="backup-format-desc">Ground-clamped track, RSRP % Legend, Weak/Handover &amp; Cell Sites</span>
+            <span class="backup-format-desc">Ground-clamped track, 5 Color Modes, % Legend, Events &amp; Cell Sites</span>
+          </div>
+        </button>
+
+        <button type="button" class="backup-format-btn backup-format-btn--pdf" id="btn-export-pdf">
+          <div class="backup-format-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 6 2 18 2 18 9"/>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+              <rect x="6" y="14" width="12" height="8"/>
+            </svg>
+          </div>
+          <div class="backup-format-meta">
+            <span class="backup-format-title">Site Acceptance Report (PDF / Print)</span>
+            <span class="backup-format-desc">A4 Vector Scorecard, Dual-SIM 5-Tier %, Hotspots &amp; Route Map</span>
           </div>
         </button>
       </div>
@@ -779,6 +804,7 @@
   <script src="rf-heatmap.js"></script>
   <script src="cell-sites.js"></script>
   <script src="kmz-export.js"></script>
+  <script src="pdf-report.js"></script>
   <script src="backup-export.js"></script>
   <script src="pwa.js"></script>
   <script src="app.js"></script>
