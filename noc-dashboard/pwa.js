@@ -1,5 +1,5 @@
 /**
- * NOC Dashboard PWA 2.0 Runtime Controller — Drive Test LTE/5G v1.17.0
+ * NOC Dashboard PWA 2.0 Runtime Controller — Drive Test LTE/5G v1.18.0
  *
  * Provides:
  * 1. Service Worker registration, periodic update checks, and user-controlled reload prompt
@@ -14,7 +14,7 @@
 (function (global) {
   'use strict';
 
-  const PWA_VERSION = '1.17.0';
+  const PWA_VERSION = '1.18.0';
   const WAKE_LOCK_STORAGE_KEY = 'noc.pwa.wakeLockEnabled';
   const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 

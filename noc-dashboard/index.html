@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.17.0</title>
+  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.18.0</title>
   <meta name="description" content="Real-time 5G NR / LTE Live Fleet Telemetry Console with Dual-SIM RF Inspector, Historical Session Playback, and IDW Coverage Heatmap.">
   <meta name="theme-color" content="#0b1120">
   <meta name="color-scheme" content="dark">
@@ -36,7 +36,7 @@
         <div class="radar-pulse" aria-hidden="true"></div>
         <div class="brand-text">
           <h1>DRIVE TEST LTE / 5G</h1>
-          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.17.0</span>
+          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.18.0</span>
         </div>
       </div>
 
@@ -334,6 +334,27 @@
             <button type="button" id="btn-clear-trails" class="map-btn" title="Clear breadcrumb trails on map">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14s1.5-2 4-2 4 2 6 2 4-2 6-2"/><path d="M4 20s1.5-2 4-2 4 2 6 2 4-2 6-2"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
               <span>CLEAR TRAILS</span>
+            </button>
+          </div>
+
+          <!-- Cell Site / Sector Overlay Controls -->
+          <div class="toolbar-group" id="cell-sites-group">
+            <input type="file" id="cell-sites-file-input" accept=".csv,text/csv" hidden>
+            <button type="button" id="btn-import-cell-sites" class="map-btn map-btn-sites" title="Import Cell Site CSV (site_name, lat, lon, azimuth, pci) for Sector Wedges &amp; Serving Line diagnostics">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/>
+                <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/>
+                <circle cx="12" cy="12" r="2"/>
+                <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/>
+                <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>
+              </svg>
+              <span id="cell-sites-btn-label">CELL SITES</span>
+            </button>
+            <button type="button" id="btn-toggle-serving-links" class="map-btn" hidden title="Toggle Serving Cell Links (Normal / Overshoot / Swap Sector)">
+              <span>LINKS</span>
+            </button>
+            <button type="button" id="btn-clear-cell-sites" class="map-btn" hidden title="Clear loaded cell site sectors">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
 
@@ -709,6 +730,20 @@
             <span class="backup-format-desc">Flat UTF-8 table ready for Excel, Google Sheets &amp; GIS tools</span>
           </div>
         </button>
+
+        <button type="button" class="backup-format-btn backup-format-btn--kmz" id="btn-export-kmz">
+          <div class="backup-format-icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="2" y1="12" x2="22" y2="12"/>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+            </svg>
+          </div>
+          <div class="backup-format-meta">
+            <span class="backup-format-title">Google Earth KMZ (.kmz)</span>
+            <span class="backup-format-desc">Ground-clamped track, RSRP % Legend, Weak/Handover &amp; Cell Sites</span>
+          </div>
+        </button>
       </div>
     </div>
 
@@ -742,6 +777,8 @@
 
   <script src="env.js"></script>
   <script src="rf-heatmap.js"></script>
+  <script src="cell-sites.js"></script>
+  <script src="kmz-export.js"></script>
   <script src="backup-export.js"></script>
   <script src="pwa.js"></script>
   <script src="app.js"></script>

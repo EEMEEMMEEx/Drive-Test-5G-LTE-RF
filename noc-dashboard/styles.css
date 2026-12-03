@@ -1,4 +1,4 @@
-/* NOC Dashboard CSS — Drive Test LTE/5G v1.17.0 */
+/* NOC Dashboard CSS — Drive Test LTE/5G v1.18.0 */
 /* ==========================================================================
    Design System Tokens
    ========================================================================== */
@@ -2503,7 +2503,7 @@ html[data-wco="true"] .noc-header {
 }
 
 /* ==========================================================================
-   Backup Export Split Button, Popover & Non-Blocking Progress Card (v1.17.0)
+   Backup Export Split Button, Popover & Non-Blocking Progress Card (v1.18.0)
    ========================================================================== */
 .backup-split-group {
   border-color: rgba(56, 189, 248, 0.34);
@@ -2745,6 +2745,17 @@ html[data-wco="true"] .noc-header {
   color: var(--emerald);
   background: rgba(16, 185, 129, 0.14);
   border-color: rgba(16, 185, 129, 0.3);
+}
+
+.backup-format-btn--kmz .backup-format-icon {
+  color: #14b8a6;
+  background: rgba(20, 184, 166, 0.14);
+  border-color: rgba(20, 184, 166, 0.34);
+}
+
+.map-btn-sites svg {
+  color: #38bdf8;
+  flex-shrink: 0;
 }
 
 .backup-format-icon {

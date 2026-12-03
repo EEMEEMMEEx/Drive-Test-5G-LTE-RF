@@ -1,0 +1,118 @@
+/**
+ * Node.js verification test for NOC Dashboard v1.18.0:
+ * - cell-sites.js (CSV parsing, sector geometry, Overshooting & Swap-Sector detection)
+ * - kmz-export.js + backup-export.js (end-to-end KMZ ZIP generation, KML & PNG validation)
+ */
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { inflateRawSync } from 'node:zlib';
+
+const require = createRequire(import.meta.url);
+const cellSitesApi = require('../noc-dashboard/cell-sites.js');
+const kmzApi = require('../noc-dashboard/kmz-export.js');
+const backupApi = require('../noc-dashboard/backup-export.js');
+
+// Helper: parse a PKZIP Uint8Array and return Map<filename, Uint8Array>
+function unzipBytes(buf) {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const files = new Map();
+  let off = 0;
+  while (off + 30 <= buf.length && view.getUint32(off, true) === 0x04034b50) {
+    const method = view.getUint16(off + 8, true);
+    const compSize = view.getUint32(off + 18, true);
+    const nameLen = view.getUint16(off + 26, true);
+    const extraLen = view.getUint16(off + 28, true);
+    const name = new TextDecoder().decode(buf.subarray(off + 30, off + 30 + nameLen));
+    const dataStart = off + 30 + nameLen + extraLen;
+    const raw = buf.subarray(dataStart, dataStart + compSize);
+    const data = method === 8 ? new Uint8Array(inflateRawSync(raw)) : new Uint8Array(raw);
+    files.set(name, data);
+    off = dataStart + compSize;
+  }
+  return files;
+}
+
+// 1. Test Cell Site CSV parsing & Overshoot / Swap detection
+const csv = [
+  'Site Name,Lat,Lon,Azimuth,PCI,Band,Operator',
+  'NK_EAST_01,17.8000,102.7600,90,101,B3,AIS',
+  'INVALID,bad,102.7600,0,999,B1,AIS'
+].join('\n');
+
+const parsed = cellSitesApi.parseCellSiteCsv(csv);
+assert.equal(parsed.errors.length, 0);
+assert.equal(parsed.sites.length, 1);
+assert.equal(parsed.skipped, 1);
+assert.equal(parsed.sites[0].siteName, 'NK_EAST_01');
+assert.equal(parsed.sites[0].pci, 101);
+
+const poly = cellSitesApi.buildSectorPolygonCoords(parsed.sites[0], 12);
+assert.equal(poly.length, 15, 'Sector wedge must start and close at site coordinates');
+
+const linkAnalysis = cellSitesApi.analyzeServingLinks(
+  [
+    { lat: 17.8000, lon: 102.7650, pci: 101, rsrp: -85, simIndex: 1 }, // Normal
+    { lat: 17.8000, lon: 102.8000, pci: 101, rsrp: -102, simIndex: 1 }, // Overshoot > 3km
+    { lat: 17.8000, lon: 102.7550, pci: 101, rsrp: -112, simIndex: 1 } // Swap / Back-lobe (West of East sector)
+  ],
+  parsed.sites
+);
+assert.equal(linkAnalysis.summary.matched, 3);
+assert.equal(linkAnalysis.summary.normal, 1);
+assert.equal(linkAnalysis.summary.overshoot, 1);
+assert.equal(linkAnalysis.summary.swap, 1);
+
+// 2. Test end-to-end NOCBackup.runBackupExport with format: 'kmz'
+const localSamples = new Map([
+  [
+    'sess_1',
+    [
+      { ts: 1700000000000, lat: 17.8000, lon: 102.7650, alt: 185, rsrp: -82, pci: 101, rat: 'LTE', operator: 'AIS', sim2Rsrp: -90, sim2Pci: 201, sim2Rat: 'NR_NSA', sim2Operator: 'TRUE' },
+      { ts: 1700000001000, lat: 17.8000, lon: 102.8000, alt: 186, rsrp: -112, pci: 102, rat: 'LTE', operator: 'AIS', sim2Rsrp: -118, sim2Pci: 202, sim2Rat: 'NR_NSA', sim2Operator: 'TRUE' },
+      { ts: 1700000002000, lat: 17.8000, lon: 102.7550, alt: 186, rsrp: -118, pci: 101, rat: 'LTE', operator: 'AIS', sim2Rsrp: -116, sim2Pci: 202, sim2Rat: 'NR_NSA', sim2Operator: 'TRUE' }
+    ]
+  ]
+]);
+
+const res = await backupApi.runBackupExport({
+  format: 'kmz',
+  sessions: [{ sessionId: 'sess_1', sessionName: 'NongKhai_Run', vehicleId: 'DT-01', sampleCount: 3 }],
+  localSamplesBySessionId: localSamples,
+  cellSites: parsed.sites,
+  cellSitesApi,
+  kmzApi,
+  triggerDownload: false
+});
+
+assert.equal(res.format, 'kmz');
+assert.equal(res.mimeType, 'application/vnd.google-earth.kmz');
+assert.ok(res.filename.endsWith('.kmz'));
+assert.equal(res.parts.length, 1);
+
+const entries = unzipBytes(res.parts[0]);
+assert.ok(entries.has('doc.kml'), 'KMZ must contain doc.kml');
+assert.ok(entries.has('files/rsrp_legend.png'), 'KMZ must contain files/rsrp_legend.png');
+
+const png = entries.get('files/rsrp_legend.png');
+assert.equal(png[0], 0x89);
+assert.equal(png[1], 0x50);
+assert.equal(png[2], 0x4e);
+assert.equal(png[3], 0x47);
+
+const kml = new TextDecoder().decode(entries.get('doc.kml'));
+assert.ok(kml.includes('<altitudeMode>clampToGround</altitudeMode>'));
+assert.ok(kml.includes('<tessellate>1</tessellate>'));
+assert.ok(!kml.includes('relativeToGround'));
+assert.ok(!kml.includes('fffa8ba7'), 'SIM 2 must use unified green->red palette');
+assert.ok(kml.includes('<ScreenOverlay>'));
+assert.ok(kml.includes('Weak-Signal Hotspots'));
+assert.ok(kml.includes('PCI Handover Events'));
+assert.ok(kml.includes('Cell Sites &amp; Sectors (1)'));
+assert.ok(kml.includes('Serving Cell Links'));
+assert.ok(kml.includes('SWAP/BACK-LOBE: NK_EAST_01'));
+
+console.log('NOC_KMZ_AND_CELLSITES_TESTS_PASS', {
+  filename: res.filename,
+  sizeBytes: res.sizeBytes,
+  entries: Array.from(entries.keys())
+});

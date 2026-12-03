@@ -1,14 +1,15 @@
 /**
- * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.17.0
+ * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.18.0
  * Features:
  * 1. 100% Real-Time Live Fleet Telemetry & Multi-SIM RF Inspector
  * 2. Historical Session Playback with Timeline Scrubber & Marker Animation
  * 3. Multi-Vehicle Coverage Heatmap (IDW Spatial Interpolation - RSRP & SINR)
  * 4. PWA 2.0 (Offline Shell & Snapshots, WCO, Wake Lock, Badging, File Handlers)
- * 5. Read-Only Archive Backup Export (Full JSON & Spreadsheet CSV with Pagination)
+ * 5. Read-Only Archive Backup Export (JSON, CSV & Direct Browser KMZ with RSRP % Legend)
+ * 6. Cell Site / Sector Overlay with Overshooting & Swap-Sector Serving Link Diagnostics
  */
 
-const NOC_VERSION = '1.17.0';
+const NOC_VERSION = '1.18.0';
 
 // ---------------------------------------------------------------------------
 // Color Palettes & Thresholds
@@ -96,6 +97,13 @@ const state = {
     isPopoverOpen: false,
     activeTriggerEl: null,
     localSamplesBySessionId: new Map()
+  },
+  cellSites: {
+    sites: [],
+    showSectors: true,
+    showServingLinks: true,
+    sectorLayer: null,
+    servingLayer: null
   }
 };
 
@@ -230,6 +238,182 @@ function updateHeatmapData() {
 
   state.heatmap.layer.setMetric(state.heatmap.metric);
   state.heatmap.layer.setData(points);
+  refreshCellSiteServingLinks();
+}
+
+// ---------------------------------------------------------------------------
+// Cell Site / Sector Overlay & Serving Link Rendering
+// ---------------------------------------------------------------------------
+function ensureCellSiteLayers() {
+  if (!map) return;
+  if (!state.cellSites.sectorLayer) {
+    state.cellSites.sectorLayer = L.layerGroup().addTo(map);
+  }
+  if (!state.cellSites.servingLayer) {
+    state.cellSites.servingLayer = L.layerGroup().addTo(map);
+  }
+}
+
+function updateCellSiteToolbarUI() {
+  const count = state.cellSites.sites.length;
+  const label = document.getElementById('cell-sites-btn-label');
+  const btnLinks = document.getElementById('btn-toggle-serving-links');
+  const btnClear = document.getElementById('btn-clear-cell-sites');
+  if (label) {
+    label.textContent = count > 0 ? `SITES (${count})` : 'CELL SITES';
+  }
+  if (btnLinks) {
+    btnLinks.hidden = count === 0;
+    btnLinks.classList.toggle('active', state.cellSites.showServingLinks);
+  }
+  if (btnClear) {
+    btnClear.hidden = count === 0;
+  }
+}
+
+function renderCellSiteSectors() {
+  if (!window.NOCCellSites || !map) return;
+  ensureCellSiteLayers();
+  state.cellSites.sectorLayer.clearLayers();
+  if (!state.cellSites.showSectors || state.cellSites.sites.length === 0) return;
+
+  for (const site of state.cellSites.sites) {
+    const coords = window.NOCCellSites.buildSectorPolygonCoords(site, 12);
+    const poly = L.polygon(coords, {
+      color: '#38bdf8',
+      weight: 1.5,
+      fillColor: '#38bdf8',
+      fillOpacity: 0.18
+    });
+    const popupHtml =
+      `<strong>${site.siteName}</strong><br/>` +
+      `PCI: <b>${site.pci ?? 'N/A'}</b> · Azimuth: <b>${site.azimuth}°</b> (${site.beamwidth}°)<br/>` +
+      `Band: ${site.band || 'N/A'} · Operator: ${site.operator || 'N/A'}`;
+    poly.bindPopup(popupHtml);
+    poly.addTo(state.cellSites.sectorLayer);
+
+    L.circleMarker([site.lat, site.lon], {
+      radius: 4,
+      color: '#e0f2fe',
+      weight: 1.5,
+      fillColor: '#0284c7',
+      fillOpacity: 0.95
+    })
+      .bindPopup(popupHtml)
+      .addTo(state.cellSites.sectorLayer);
+  }
+}
+
+function collectActiveSamplesForServingLinks() {
+  const samples = [];
+  if (state.mode === 'PLAYBACK' && Array.isArray(state.playback.samples)) {
+    for (const p of state.playback.samples) {
+      if (p.lat == null || p.lon == null) continue;
+      if (p.pci != null) samples.push({ lat: p.lat, lon: p.lon, pci: p.pci, rsrp: p.rsrp, simIndex: 1 });
+      if (p.sim2Pci != null) samples.push({ lat: p.lat, lon: p.lon, pci: p.sim2Pci, rsrp: p.sim2Rsrp, simIndex: 2 });
+    }
+  } else {
+    state.vehicles.forEach((entry) => {
+      const d = entry.data;
+      if (!d || d.lat == null || d.lon == null) return;
+      if (d.pci != null) samples.push({ lat: d.lat, lon: d.lon, pci: d.pci, rsrp: d.rsrp, simIndex: 1 });
+      if (d.sim2Pci != null) samples.push({ lat: d.lat, lon: d.lon, pci: d.sim2Pci, rsrp: d.sim2Rsrp, simIndex: 2 });
+    });
+  }
+  return samples;
+}
+
+function refreshCellSiteServingLinks() {
+  if (!window.NOCCellSites || !map) return;
+  ensureCellSiteLayers();
+  state.cellSites.servingLayer.clearLayers();
+  if (!state.cellSites.showServingLinks || state.cellSites.sites.length === 0) return;
+
+  const samples = collectActiveSamplesForServingLinks();
+  if (samples.length === 0) return;
+
+  const { links } = window.NOCCellSites.analyzeServingLinks(samples, state.cellSites.sites, { maxLinks: 600 });
+  for (const link of links) {
+    const color =
+      link.status === 'swap' ? '#ef4444' : link.status === 'overshoot' ? '#f97316' : '#10b981';
+    const weight = link.status === 'normal' ? 1.2 : 2.2;
+    const opacity = link.status === 'normal' ? 0.45 : 0.85;
+    const distKm = (link.distanceMeters / 1000).toFixed(2);
+    const badge = link.status === 'swap' ? 'SWAP / BACK-LOBE' : link.status === 'overshoot' ? 'OVERSHOOTING' : 'NORMAL';
+    L.polyline(
+      [
+        [link.site.lat, link.site.lon],
+        [link.sampleLat, link.sampleLon]
+      ],
+      { color, weight, opacity, dashArray: link.status === 'normal' ? '4 4' : null }
+    )
+      .bindPopup(
+        `<strong>${badge}</strong><br/>Site: ${link.site.siteName} (PCI ${link.pci})<br/>Distance: ${distKm} km · Offset: Δ${Math.round(link.angleDiffDeg)}°`
+      )
+      .addTo(state.cellSites.servingLayer);
+  }
+}
+
+function setupCellSiteControls() {
+  if (!window.NOCCellSites) return;
+  const input = document.getElementById('cell-sites-file-input');
+  const btnImport = document.getElementById('btn-import-cell-sites');
+  const btnLinks = document.getElementById('btn-toggle-serving-links');
+  const btnClear = document.getElementById('btn-clear-cell-sites');
+
+  state.cellSites.sites = window.NOCCellSites.loadStoredCellSites();
+  updateCellSiteToolbarUI();
+  if (state.cellSites.sites.length > 0) {
+    renderCellSiteSectors();
+    refreshCellSiteServingLinks();
+  }
+
+  if (btnImport && input) {
+    btnImport.addEventListener('click', () => input.click());
+    input.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = window.NOCCellSites.parseCellSiteCsv(text);
+        if (parsed.errors.length > 0 || parsed.sites.length === 0) {
+          showNocToast(parsed.errors[0] || 'No valid cell sites found in CSV.', 'error', 5000);
+          return;
+        }
+        state.cellSites.sites = parsed.sites;
+        window.NOCCellSites.saveStoredCellSites(parsed.sites);
+        updateCellSiteToolbarUI();
+        renderCellSiteSectors();
+        refreshCellSiteServingLinks();
+        const bounds = L.latLngBounds(parsed.sites.map((s) => [s.lat, s.lon]));
+        if (map && bounds.isValid()) map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+        showNocToast(`Loaded ${parsed.sites.length} cell site sectors (${parsed.skipped} skipped).`, 'success', 4500);
+      } catch (err) {
+        showNocToast(`Failed to import CSV: ${err.message}`, 'error', 5000);
+      } finally {
+        input.value = '';
+      }
+    });
+  }
+
+  if (btnLinks) {
+    btnLinks.addEventListener('click', () => {
+      state.cellSites.showServingLinks = !state.cellSites.showServingLinks;
+      updateCellSiteToolbarUI();
+      refreshCellSiteServingLinks();
+    });
+  }
+
+  if (btnClear) {
+    btnClear.addEventListener('click', () => {
+      state.cellSites.sites = [];
+      window.NOCCellSites.saveStoredCellSites([]);
+      updateCellSiteToolbarUI();
+      renderCellSiteSectors();
+      refreshCellSiteServingLinks();
+      showNocToast('Cleared cell site overlay.', 'info', 3000);
+    });
+  }
 }
 
 function toggleHeatmap(forcedState) {
@@ -1817,6 +2001,7 @@ function refreshBackupPopoverUI() {
   const summaryEl = document.getElementById('backup-scope-summary');
   const btnJson = document.getElementById('btn-export-json');
   const btnCsv = document.getElementById('btn-export-csv');
+  const btnKmz = document.getElementById('btn-export-kmz');
   const previewEl = document.getElementById('backup-filename-preview');
 
   if (previewEl) {
@@ -1862,6 +2047,7 @@ function refreshBackupPopoverUI() {
   const canExport = !state.backup.isExporting && targetSessions.length > 0;
   if (btnJson) btnJson.disabled = !canExport;
   if (btnCsv) btnCsv.disabled = !canExport;
+  if (btnKmz) btnKmz.disabled = !canExport;
 }
 
 async function hydrateSessionsForBackup() {
@@ -2062,6 +2248,7 @@ async function startBackupDownload(format = 'json') {
       firebaseUrl: state.firebaseUrl,
       firebaseToken: state.firebaseToken,
       localSamplesBySessionId: state.backup.localSamplesBySessionId,
+      cellSites: state.cellSites.sites,
       signal: abortController.signal,
       onProgress: updateBackupProgressUI
     });
@@ -2350,6 +2537,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnBackupClose = document.getElementById('btn-backup-popover-close');
   const btnExportJson = document.getElementById('btn-export-json');
   const btnExportCsv = document.getElementById('btn-export-csv');
+  const btnExportKmz = document.getElementById('btn-export-kmz');
   const btnBackupCancel = document.getElementById('btn-backup-cancel');
 
   if (btnDownloadBackup) {
@@ -2398,6 +2586,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     btnExportCsv.addEventListener('click', () => startBackupDownload('csv'));
   }
+
+  if (btnExportKmz) {
+    btnExportKmz.addEventListener('mouseenter', () => {
+      state.backup.lastFormat = 'kmz';
+      const prev = document.getElementById('backup-filename-preview');
+      if (prev && window.NOCBackup) prev.textContent = window.NOCBackup.formatBackupFilename('kmz');
+    });
+    btnExportKmz.addEventListener('click', () => startBackupDownload('kmz'));
+  }
+
+  setupCellSiteControls();
 
   if (btnBackupCancel) {
     btnBackupCancel.addEventListener('click', () => {

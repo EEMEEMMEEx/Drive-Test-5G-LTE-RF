@@ -1,5 +1,5 @@
 /**
- * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.17.0
+ * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.18.0
  *
  * Read-only backup exporter for Firebase RTDB archived sessions (/fleet/sessions & /fleet/trails).
  * Features:
@@ -105,7 +105,8 @@
     const dd = String(d.getDate()).padStart(2, '0');
     const hh = String(d.getHours()).padStart(2, '0');
     const min = String(d.getMinutes()).padStart(2, '0');
-    const ext = String(format).toLowerCase() === 'csv' ? 'csv' : 'json';
+    const rawFmt = String(format).toLowerCase();
+    const ext = rawFmt === 'csv' ? 'csv' : rawFmt === 'kmz' ? 'kmz' : 'json';
     return `drive-test-backup_${yyyy}-${mm}-${dd}_${hh}-${min}.${ext}`;
   }
 
@@ -696,7 +697,7 @@
     const headerMeta = {
       schemaVersion: BACKUP_SCHEMA_VERSION,
       format: 'drive-test-noc-backup-json',
-      consoleVersion: context.consoleVersion || '1.17.0',
+      consoleVersion: context.consoleVersion || '1.18.0',
       readOnly: true,
       exportedAt: exportedAt.getTime(),
       exportedAtIso: exportedAt.toISOString(),
@@ -871,7 +872,8 @@
    * Returns { filename, sizeBytes, exportedSessions, failedSessions, totalSamples, parts, mimeType }.
    */
   async function runBackupExport(options = {}) {
-    const format = String(options.format || 'json').toLowerCase() === 'csv' ? 'csv' : 'json';
+    const rawFmt = String(options.format || 'json').toLowerCase();
+    const format = rawFmt === 'csv' ? 'csv' : rawFmt === 'kmz' ? 'kmz' : 'json';
     const exportedAt = options.exportedAt instanceof Date ? options.exportedAt : new Date();
     const filename = formatBackupFilename(format, exportedAt);
     const targetSessions = Array.isArray(options.sessions) ? options.sessions : [];
@@ -915,7 +917,7 @@
 
     const serializerContext = {
       exportedAt,
-      consoleVersion: options.consoleVersion || '1.17.0',
+      consoleVersion: options.consoleVersion || '1.18.0',
       firebaseUrl: options.firebaseUrl,
       scope: options.scope || 'all',
       vehicleId: options.vehicleId || null,
@@ -923,16 +925,32 @@
       sortMode: options.sortMode || 'date-desc',
       selectedSessionId: options.selectedSessionId || null,
       requestedSessionCount: targetSessions.length,
+      cellSites: Array.isArray(options.cellSites) ? options.cellSites : [],
+      cellSitesApi: options.cellSitesApi || global.NOCCellSites || null,
       signal: options.signal
     };
 
-    const mimeType = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8';
-    const parts =
-      format === 'csv'
-        ? await buildCsvBackupParts(collection, serializerContext)
-        : await buildJsonBackupParts(collection, serializerContext);
+    let mimeType = 'application/json;charset=utf-8';
+    let parts;
+    if (format === 'kmz') {
+      const kmzApi = options.kmzApi || global.NOCKmzExport;
+      if (!kmzApi || typeof kmzApi.buildKmzArchive !== 'function') {
+        throw new Error('KMZ exporter module (kmz-export.js) is not loaded.');
+      }
+      mimeType = 'application/vnd.google-earth.kmz';
+      const archive = await kmzApi.buildKmzArchive(collection, serializerContext);
+      parts = [archive.zipBytes];
+    } else if (format === 'csv') {
+      mimeType = 'text/csv;charset=utf-8';
+      parts = await buildCsvBackupParts(collection, serializerContext);
+    } else {
+      parts = await buildJsonBackupParts(collection, serializerContext);
+    }
 
-    let sizeBytes = parts.reduce((sum, p) => sum + (typeof p === 'string' ? p.length : 0), 0);
+    let sizeBytes = parts.reduce(
+      (sum, p) => sum + (typeof p === 'string' ? p.length : (p && p.byteLength) || 0),
+      0
+    );
     if (options.triggerDownload !== false && typeof document !== 'undefined' && typeof Blob !== 'undefined') {
       const dl = triggerBlobDownload(parts, mimeType, filename);
       sizeBytes = dl.sizeBytes;
