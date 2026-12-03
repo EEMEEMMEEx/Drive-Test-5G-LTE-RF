@@ -4,6 +4,7 @@ import android.app.Application
 import com.drivetest.lte5g.cloud.CloudConfigRepository
 import com.drivetest.lte5g.cloud.CloudTelemetrySyncManager
 import com.drivetest.lte5g.cloud.GoogleDriveAutoUploader
+import com.drivetest.lte5g.data.CellSiteRepository
 import com.drivetest.lte5g.data.SessionRepository
 import com.drivetest.lte5g.updater.OtaUpdateManager
 
@@ -17,6 +18,7 @@ class DriveTestApp : Application() {
         SessionRepository.initStorage(applicationContext)
         CloudConfigRepository.init(applicationContext)
         CloudTelemetrySyncManager.init(applicationContext)
+        CellSiteRepository.init(applicationContext)
         GoogleDriveAutoUploader.init(applicationContext)
         OtaUpdateManager.init(applicationContext)
     }

@@ -44,6 +44,7 @@ import com.drivetest.lte5g.ai.GeminiRfAdvisor
 import com.drivetest.lte5g.cloud.CloudConfigRepository
 import com.drivetest.lte5g.cloud.CloudUploadStatus
 import com.drivetest.lte5g.cloud.GoogleDriveAutoUploader
+import com.drivetest.lte5g.data.CellSiteRepository
 import com.drivetest.lte5g.data.SessionDiagnostics
 import com.drivetest.lte5g.data.SessionRepository
 import com.drivetest.lte5g.data.analytics.RfAnalyticsEngine
@@ -78,6 +79,7 @@ fun SessionsScreen(
     val measurementCadence by DriveTestForegroundService.measurementCadence.collectAsStateWithLifecycle()
     val activeSession by SessionRepository.activeSession.collectAsStateWithLifecycle()
     val allSessions by SessionRepository.sessions.collectAsStateWithLifecycle()
+    val sharedCellSites by CellSiteRepository.sites.collectAsStateWithLifecycle()
     val sessionStatuses by CloudConfigRepository.sessionStatuses.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
@@ -125,7 +127,7 @@ fun SessionsScreen(
                     ?.bufferedReader(Charsets.UTF_8)
                     ?.use { it.readText() }
                     .orEmpty()
-                val parsed = CellSiteOverlay.parseCsv(csvText)
+                val parsed = CellSiteRepository.importCsvAndSync(csvText, sourceLabel = "Android Sessions")
                 if (parsed.error != null || parsed.sites.isEmpty()) {
                     Toast.makeText(
                         context,
@@ -136,7 +138,7 @@ fun SessionsScreen(
                     kmzExportOptions = kmzExportOptions.copy(cellSites = parsed.sites)
                     Toast.makeText(
                         context,
-                        "Loaded ${parsed.sites.size} cell sectors for KMZ overlay.",
+                        "Loaded & synced ${parsed.sites.size} cell sectors.",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -157,12 +159,17 @@ fun SessionsScreen(
                 return@rememberLauncherForActivityResult
             }
             try {
+                val resolvedOptions = if (kmzExportOptions.cellSites.isEmpty() && sharedCellSites.isNotEmpty()) {
+                    kmzExportOptions.copy(cellSites = sharedCellSites)
+                } else {
+                    kmzExportOptions
+                }
                 context.contentResolver.openOutputStream(uri)?.use { os ->
-                    KmlExporter.exportKmz(samples, os, kmzExportOptions)
+                    KmlExporter.exportKmz(samples, os, resolvedOptions)
                 }
                 Toast.makeText(
                     context,
-                    "KMZ (${kmzExportOptions.colorMode.label}) exported! (${samples.size} points)",
+                    "KMZ (${resolvedOptions.colorMode.label}) exported! (${samples.size} points)",
                     Toast.LENGTH_LONG
                 ).show()
             } catch (e: Exception) {
@@ -909,6 +916,7 @@ fun SessionsScreen(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        val activeCellSites = kmzExportOptions.cellSites.ifEmpty { sharedCellSites }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -921,19 +929,20 @@ fun SessionsScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = if (kmzExportOptions.cellSites.isEmpty()) {
+                                    text = if (activeCellSites.isEmpty()) {
                                         "Import Cell Sites (.csv)"
                                     } else {
-                                        "Sites: ${kmzExportOptions.cellSites.size} Sectors"
+                                        "Sites: ${activeCellSites.size} Sectors (Synced)"
                                     },
                                     fontSize = 12.sp,
                                     color = Color(0xFF38BDF8)
                                 )
                             }
-                            if (kmzExportOptions.cellSites.isNotEmpty()) {
+                            if (activeCellSites.isNotEmpty()) {
                                 TextButton(
                                     onClick = {
                                         kmzExportOptions = kmzExportOptions.copy(cellSites = emptyList())
+                                        CellSiteRepository.clearAndSync(clearCloud = true)
                                     }
                                 ) {
                                     Text("CLEAR", fontSize = 11.sp, color = Color(0xFF94A3B8))

@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.drivetest.lte5g.data.CellSiteRepository
 import com.drivetest.lte5g.data.SessionRepository
+import com.drivetest.lte5g.export.CellSiteOverlay
+import com.drivetest.lte5g.export.ServingLinkStatus
 import com.drivetest.lte5g.service.DriveTestForegroundService
 import com.drivetest.lte5g.ui.theme.*
 import com.google.android.gms.location.LocationServices
@@ -38,6 +43,7 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import java.util.Locale
 
 /** Resolves the quality tier (1..5) to a color, shared by RSRP / RSRQ / SINR modes. */
 private fun qualityColorFor(key: Int): Color = when (key) {
@@ -101,11 +107,35 @@ fun DriveTestMapScreen(
     val isDualSimMode by DriveTestForegroundService.isDualSimMode.collectAsStateWithLifecycle()
     val activeSession by SessionRepository.activeSession.collectAsStateWithLifecycle()
     val selectedSession by SessionRepository.selectedSessionForMap.collectAsStateWithLifecycle()
+    val cellSites by CellSiteRepository.sites.collectAsStateWithLifecycle()
 
     // Map UI state
     var colorMode by remember { mutableStateOf(RouteColorMode.RSRP) }
     var showSim1 by remember { mutableStateOf(true) }
     var showSim2 by remember { mutableStateOf(true) }
+    var showCellSites by remember { mutableStateOf(true) }
+
+    val cellSiteCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val csvText = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    .orEmpty()
+                val parsed = CellSiteRepository.importCsvAndSync(csvText, sourceLabel = "Android Map")
+                if (parsed.error != null || parsed.sites.isEmpty()) {
+                    Toast.makeText(context, parsed.error ?: "No valid cell sites in CSV", Toast.LENGTH_LONG).show()
+                } else {
+                    showCellSites = true
+                    Toast.makeText(context, "Loaded & synced ${parsed.sites.size} sectors", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Failed to read CSV: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     val displaySession = if (isRecording) activeSession else (selectedSession ?: activeSession)
     LaunchedEffect(displaySession?.id) {
@@ -117,6 +147,39 @@ fun DriveTestMapScreen(
     val displaySamples = displaySession?.samples ?: emptyList()
     val stats = remember(displaySamples) { routeStats(displaySamples) }
     val hasSim2Data = displaySamples.any { it.metricsSim2 != null } || isDualSimMode
+    val currentSample = if (isRecording) latestSample else displaySamples.lastOrNull()
+
+    val visibleCellSites = remember(cellSites, currentSample?.latitude, currentSample?.longitude) {
+        if (cellSites.isEmpty()) {
+            emptyList()
+        } else {
+            val refLat = currentSample?.latitude ?: 13.7563
+            val refLon = currentSample?.longitude ?: 100.5018
+            cellSites
+                .map { site ->
+                    site to CellSiteOverlay.haversineDistanceMeters(refLat, refLon, site.latitude, site.longitude)
+                }
+                .filter { (_, dist) -> dist <= 15000.0 }
+                .sortedBy { (_, dist) -> dist }
+                .take(60)
+                .map { (site, _) -> site }
+                .ifEmpty { cellSites.take(60) }
+        }
+    }
+
+    val liveServingLinks = remember(currentSample, cellSites, showSim1, showSim2) {
+        val sample = currentSample ?: return@remember emptyList()
+        if (cellSites.isEmpty()) return@remember emptyList()
+        buildList {
+            if (showSim1) {
+                CellSiteOverlay.matchSampleToSite(sample, simIndex = 1, sites = cellSites)?.let(::add)
+            }
+            if (showSim2 && sample.metricsSim2 != null) {
+                CellSiteOverlay.matchSampleToSite(sample, simIndex = 2, sites = cellSites)?.let(::add)
+            }
+        }
+    }
+    val activeFieldAlert = liveServingLinks.firstOrNull { it.status != ServingLinkStatus.NORMAL }
 
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     var hasLocationPermission by remember {
@@ -221,6 +284,50 @@ fun DriveTestMapScreen(
                             width = 12f
                         )
                     }
+                }
+            }
+
+            // Cell Site Sector Wedges & Live Serving Cell Links
+            if (showCellSites && visibleCellSites.isNotEmpty()) {
+                val towerIcon = circleMarkerIcon(Color(0xFF0284C7))
+                visibleCellSites.forEach { site ->
+                    val polygonPts = remember(site) {
+                        CellSiteOverlay.buildSectorPolygon(site, steps = 10)
+                            .map { (lat, lon) -> LatLng(lat, lon) }
+                    }
+                    Polygon(
+                        points = polygonPts,
+                        fillColor = Color(0x2E38BDF8),
+                        strokeColor = Color(0xCC38BDF8),
+                        strokeWidth = 2.5f
+                    )
+                    Marker(
+                        state = rememberUpdatedMarkerState(position = LatLng(site.latitude, site.longitude)),
+                        title = site.siteName,
+                        snippet = "PCI:${site.pci ?: "-"} | Az:${site.azimuth.toInt()}° | ${site.band.ifBlank { "RF" }}",
+                        icon = towerIcon
+                    )
+                }
+
+                liveServingLinks.forEach { link ->
+                    val lineColor = when (link.status) {
+                        ServingLinkStatus.SWAP -> Color(0xFFEF4444)
+                        ServingLinkStatus.OVERSHOOT -> Color(0xFFF97316)
+                        ServingLinkStatus.NORMAL -> Color(0xFF10B981)
+                    }
+                    val lineWidth = when (link.status) {
+                        ServingLinkStatus.NORMAL -> 6f
+                        ServingLinkStatus.OVERSHOOT -> 8f
+                        ServingLinkStatus.SWAP -> 10f
+                    }
+                    Polyline(
+                        points = listOf(
+                            LatLng(link.site.latitude, link.site.longitude),
+                            LatLng(link.sample.latitude, link.sample.longitude)
+                        ),
+                        color = lineColor,
+                        width = lineWidth
+                    )
                 }
             }
 
@@ -360,16 +467,16 @@ fun DriveTestMapScreen(
                     }
                 }
 
-                // Color mode selector + SIM layer toggles (SIM 2 only for dual-SIM sessions)
-                if (displaySamples.isNotEmpty() || isRecording) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                // Color mode selector + SIM / Cell Site layer toggles
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (displaySamples.isNotEmpty() || isRecording) {
                         RouteColorMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = colorMode == mode,
@@ -399,6 +506,57 @@ fun DriveTestMapScreen(
                                 modifier = Modifier.height(30.dp)
                             )
                         }
+                    }
+                    FilterChip(
+                        selected = showCellSites && cellSites.isNotEmpty(),
+                        onClick = {
+                            if (cellSites.isEmpty()) {
+                                cellSiteCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                            } else {
+                                showCellSites = !showCellSites
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = if (cellSites.isEmpty()) "+ SITES CSV" else "SITES (${cellSites.size})",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        modifier = Modifier.height(30.dp)
+                    )
+                }
+
+                // Real-time Overshooting / Swap-Sector Field Diagnostic Banner
+                if (showCellSites && activeFieldAlert != null) {
+                    val isSwap = activeFieldAlert.status == ServingLinkStatus.SWAP
+                    val bannerBg = if (isSwap) Color(0xFF450A0A) else Color(0xFF431407)
+                    val bannerAccent = if (isSwap) Color(0xFFF87171) else Color(0xFFFB923C)
+                    val alertTag = if (isSwap) "SWAP / BACK-LOBE" else "OVERSHOOTING"
+                    val distKm = String.format(Locale.US, "%.2f km", activeFieldAlert.distanceMeters / 1000.0)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(bannerBg, RoundedCornerShape(6.dp))
+                            .border(1.dp, bannerAccent.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = bannerAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "SIM ${activeFieldAlert.simIndex} · $alertTag: ${activeFieldAlert.site.siteName} (PCI ${activeFieldAlert.pci}) · $distKm · Δ${activeFieldAlert.angleDiffDegrees.toInt()}°",
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                     }
                 }
 
