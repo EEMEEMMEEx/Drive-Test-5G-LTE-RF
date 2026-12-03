@@ -82,6 +82,21 @@ class KmlExporterTest {
         assertTrue("Must contain line_tier1 style", kmlContent.contains("<styleUrl>#line_tier1</styleUrl>"))
         assertTrue("Must contain start marker", kmlContent.contains("🚩 START"))
         assertTrue("Must contain end marker", kmlContent.contains("🏁 END"))
+        assertTrue("Route LineString must enable tessellation", kmlContent.contains("<tessellate>1</tessellate>"))
+        assertTrue("Route LineString must clamp to ground", kmlContent.contains("<altitudeMode>clampToGround</altitudeMode>"))
+        assertFalse("Route LineString must not use relativeToGround with GPS altitude", kmlContent.contains("<altitudeMode>relativeToGround</altitudeMode>"))
+        assertTrue("KMZ must include RSRP legend ScreenOverlay", kmlContent.contains("<ScreenOverlay>"))
+        assertTrue("Legend overlay must reference bundled PNG", kmlContent.contains("<href>files/rsrp_legend.png</href>"))
+        assertTrue("Legend description must include RSRP thresholds", kmlContent.contains("≥ -85 dBm (Excellent)"))
+        assertTrue("Legend description must include Bad tier", kmlContent.contains("&lt; -115 dBm (Bad)") || kmlContent.contains("< -115 dBm (Bad)"))
+
+        zipIn.closeEntry()
+
+        val legendEntry = zipIn.nextEntry
+        assertNotNull("KMZ must bundle legend PNG entry", legendEntry)
+        assertEquals("Legend entry path must match href", KmlExporter.LEGEND_ENTRY_PATH, legendEntry?.name)
+        val pngBytes = zipIn.readBytes()
+        assertTrue("Legend PNG must have valid PNG magic header", pngBytes.size > 24 && pngBytes[0] == 0x89.toByte() && pngBytes[1] == 0x50.toByte() && pngBytes[2] == 0x4E.toByte() && pngBytes[3] == 0x47.toByte())
 
         zipIn.closeEntry()
         zipIn.close()
@@ -276,9 +291,11 @@ class KmlExporterTest {
         assertTrue("Must declare SIM 2 point styles", kml.contains("<Style id=\"point_s2_tier3\">"))
         assertTrue("SIM 1 must keep legacy style ids", kml.contains("<Style id=\"line_tier1\">"))
 
-        // SIM 2 line stroke must be wider than SIM 1 so the tracks stay separable
-        assertTrue("SIM 2 line must use a wider halo stroke", kml.contains("<Style id=\"line_s2_tier3\"><LineStyle><color>fffa8ba7</color><width>14</width></LineStyle></Style>"))
+        // Both SIMs share the standard green -> red RSRP palette; SIM 2 keeps wider halo stroke
+        assertTrue("SIM 2 line must use standard RSRP color with wider halo stroke", kml.contains("<Style id=\"line_s2_tier3\"><LineStyle><color>ff08b3ea</color><width>14</width></LineStyle></Style>"))
         assertTrue("SIM 1 line must keep the original stroke width", kml.contains("<Style id=\"line_tier1\"><LineStyle><color>ff81b910</color><width>6</width></LineStyle></Style>"))
+        assertTrue("SIM 2 tier 1 must match SIM 1 green color", kml.contains("<Style id=\"line_s2_tier1\"><LineStyle><color>ff81b910</color><width>14</width></LineStyle></Style>"))
+        assertFalse("SIM 2 must not use legacy blue/magenta palette", kml.contains("fffa8ba7"))
 
         // Both SIMs must emit their own RSRP values and placemarks
         assertTrue("SIM 1 placemark must carry operator label", kml.contains("SIM 1 · LTE PCI:142 (-82dBm)"))
@@ -293,6 +310,16 @@ class KmlExporterTest {
         // Trip markers stay GPS-level and must appear exactly once
         assertEquals("Trip markers must not be duplicated per SIM", 1, Regex("🚩 START").findAll(kml).count())
         assertEquals("End marker must not be duplicated per SIM", 1, Regex("🏁 END").findAll(kml).count())
+
+        // Dual-SIM legend must list both SIM labels and use the unified standard green -> red palette
+        assertTrue("Dual-SIM KMZ must include legend overlay", kml.contains("<ScreenOverlay>"))
+        assertTrue("Dual-SIM legend must reference SIM 1 and SIM 2 labels", kml.contains("SIM 1 — AIS | SIM 2 — TRUE"))
+        assertTrue("Dual-SIM legend must include standard green -> red colors", kml.contains("#10b981") && kml.contains("#ef4444"))
+        assertFalse("Dual-SIM legend must not include legacy SIM 2 cyan color", kml.contains("#38bdf8"))
+        assertEquals(KmlExporter.colorHexFor(1, -82), KmlExporter.colorHexFor(2, -82))
+        assertEquals("#ef4444", KmlExporter.colorHexFor(2, -120))
+        val (dualW, dualH) = KmlLegendRenderer.dimensionsFor(hasSim2 = true)
+        assertTrue("Dual-SIM legend must use dual-SIM size", kml.contains("<size x=\"$dualW\" y=\"$dualH\" xunits=\"pixels\" yunits=\"pixels\"/>"))
     }
 
     @Test

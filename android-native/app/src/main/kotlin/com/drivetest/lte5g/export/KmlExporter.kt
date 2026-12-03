@@ -16,30 +16,68 @@ object KmlExporter {
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
     private val displayFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
 
-    // SIM 1 keeps the historical signal-quality palette (green -> red)
+    // Both SIM 1 and SIM 2 use the standard RSRP signal-quality palette (green -> red)
     private val SIM1_KML_COLORS = listOf("ff81b910", "ff5ec522", "ff08b3ea", "ff1673f9", "ff4444ef")
-    // SIM 2 uses a dedicated blue -> magenta ramp so the two layers never read alike
-    private val SIM2_KML_COLORS = listOf("fff8bd38", "fff88c81", "fffa8ba7", "fff979e8", "ffb672f4")
+    private val SIM2_KML_COLORS = SIM1_KML_COLORS
 
     private const val SIM1_LINE_WIDTH = 6
     // Wider stroke drawn underneath SIM 1 so both tracks stay visible on the same GPS geometry
     private const val SIM2_LINE_WIDTH = 14
 
+    const val LEGEND_ENTRY_PATH = "files/rsrp_legend.png"
+
     fun exportKmz(samples: List<DriveTestSample>, outputStream: OutputStream) {
+        val hasSim2 = samples.any { it.metricsSim2 != null }
+        val sim1Label = simLayerLabel(samples, 1)
+        val sim2Label = if (hasSim2) simLayerLabel(samples, 2) else null
+        val legend = KmlLegendRenderer.render(
+            sim1Label = sim1Label,
+            sim2Label = sim2Label,
+            hasSim2 = hasSim2
+        )
+
         val zipOut = ZipOutputStream(BufferedOutputStream(outputStream))
         val entry = ZipEntry("doc.kml")
         zipOut.putNextEntry(entry)
-        exportKml(samples, zipOut)
+        exportKml(
+            samples = samples,
+            outputStream = zipOut,
+            includeLegendOverlay = true,
+            legendWidth = legend.logicalWidth,
+            legendHeight = legend.logicalHeight
+        )
         zipOut.closeEntry()
+
+        zipOut.putNextEntry(ZipEntry(LEGEND_ENTRY_PATH))
+        zipOut.write(legend.pngBytes)
+        zipOut.closeEntry()
+
         zipOut.finish()
         zipOut.flush()
     }
 
-    fun exportKml(samples: List<DriveTestSample>, outputStream: OutputStream) {
+    fun exportKml(
+        samples: List<DriveTestSample>,
+        outputStream: OutputStream,
+        includeLegendOverlay: Boolean = false,
+        legendWidth: Int = KmlLegendRenderer.dimensionsFor(samples.any { it.metricsSim2 != null }).first,
+        legendHeight: Int = KmlLegendRenderer.dimensionsFor(samples.any { it.metricsSim2 != null }).second
+    ) {
         val writer = outputStream.bufferedWriter(Charsets.UTF_8)
         val hasSim2 = samples.any { it.metricsSim2 != null }
 
         writer.write(kmlHeader(hasSim2))
+
+        if (includeLegendOverlay) {
+            writeLegendOverlay(
+                writer = writer,
+                sim1Label = simLayerLabel(samples, 1),
+                sim2Label = if (hasSim2) simLayerLabel(samples, 2) else null,
+                hasSim2 = hasSim2,
+                width = legendWidth,
+                height = legendHeight
+            )
+        }
 
         // GPS-level Start & End markers (shared coordinates, drawn once)
         writeTripMarkers(writer, samples)
@@ -133,6 +171,52 @@ object KmlExporter {
     </Style>"""
 
     // ------------------------------------------------------------------
+    // RSRP Legend ScreenOverlay
+    // ------------------------------------------------------------------
+
+    private fun writeLegendOverlay(
+        writer: Writer,
+        sim1Label: String,
+        sim2Label: String?,
+        hasSim2: Boolean,
+        width: Int,
+        height: Int
+    ) {
+        val rsrpHex = listOf("#10b981", "#22c55e", "#eab308", "#f97316", "#ef4444")
+        val rowsHtml = KmlLegendRenderer.RSRP_TIER_LABELS.mapIndexed { idx, label ->
+            val safeLabel = label.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            "<tr><td style=\"text-align:center;\"><span style=\"display:inline-block;width:12px;height:12px;background:${rsrpHex[idx]};border-radius:2px;\"></span></td><td>$safeLabel</td></tr>"
+        }.joinToString("")
+        val subtitle = (if (hasSim2) "$sim1Label | ${sim2Label ?: "SIM 2"}" else sim1Label)
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+
+        writer.write("""
+    <ScreenOverlay>
+        <name>RSRP Signal Legend</name>
+        <description><![CDATA[
+            <div style="font-family:Arial,sans-serif; color:#0f172a;">
+                <b>RSRP SIGNAL LEVEL (dBm)</b><br/>
+                <span style="font-size:11px; color:#475569;">$subtitle</span>
+                <table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse; margin-top:6px; font-size:12px;">
+                    <tr><th>Color</th><th>RSRP Range</th></tr>
+                    $rowsHtml
+                </table>
+            </div>
+        ]]></description>
+        <Icon>
+            <href>$LEGEND_ENTRY_PATH</href>
+        </Icon>
+        <overlayXY x="0" y="0" xunits="fraction" yunits="fraction"/>
+        <screenXY x="16" y="44" xunits="pixels" yunits="pixels"/>
+        <rotationXY x="0" y="0" xunits="fraction" yunits="fraction"/>
+        <size x="$width" y="$height" xunits="pixels" yunits="pixels"/>
+    </ScreenOverlay>
+""")
+    }
+
+    // ------------------------------------------------------------------
     // Trip markers
     // ------------------------------------------------------------------
 
@@ -218,7 +302,8 @@ object KmlExporter {
             <name>SIM $simIndex Segment #$i (${rsrp} dBm)</name>
             <styleUrl>#${lineStyleId(simIndex, tier)}</styleUrl>
             <LineString>
-                <altitudeMode>relativeToGround</altitudeMode>
+                <tessellate>1</tessellate>
+                <altitudeMode>clampToGround</altitudeMode>
                 <coordinates>
                     ${p1.longitude},${p1.latitude},${p1.altitude}
                     ${p2.longitude},${p2.latitude},${p2.altitude}
@@ -337,8 +422,7 @@ object KmlExporter {
     fun pointStyleId(simIndex: Int, tier: Int): String =
         if (simIndex == 2) "point_s2_tier$tier" else "point_tier$tier"
 
-    fun colorHexFor(simIndex: Int, rsrp: Int): String =
-        if (simIndex == 2) getSim2ColorHexForRsrp(rsrp) else getColorHexForRsrp(rsrp)
+    fun colorHexFor(simIndex: Int, rsrp: Int): String = getColorHexForRsrp(rsrp)
 
     fun simLayerLabel(samples: List<DriveTestSample>, simIndex: Int): String {
         val metrics = samples.asSequence()
@@ -429,14 +513,6 @@ object KmlExporter {
         }
     }
 
-    /** SIM 2 uses a blue -> magenta ramp so its dots never look like SIM 1 dots. */
-    fun getSim2ColorHexForRsrp(rsrp: Int): String {
-        return when {
-            rsrp >= -85 -> "#38bdf8"
-            rsrp >= -95 -> "#818cf8"
-            rsrp >= -105 -> "#a78bfa"
-            rsrp >= -115 -> "#e879f9"
-            else -> "#f472b6"
-        }
-    }
+    /** SIM 2 shares the standard green -> red RSRP scale in KMZ exports for easy reading. */
+    fun getSim2ColorHexForRsrp(rsrp: Int): String = getColorHexForRsrp(rsrp)
 }
