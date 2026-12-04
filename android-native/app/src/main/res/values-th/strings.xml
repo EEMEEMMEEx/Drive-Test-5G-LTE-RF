@@ -4,4 +4,156 @@
     <string name="notif_signal_accessibility">สัญญาณ %1$s กำลังบันทึก %2$s</string>
     <string name="notif_recording_fallback_title">กำลังบันทึก Drive Test</string>
     <string name="notif_recording_fallback_text">กำลังบันทึกข้อมูลสัญญาณ…</string>
+
+    <!-- App Language Settings -->
+    <string name="settings_language_title">ภาษาของแอป</string>
+    <string name="settings_language_subtitle">เลือกภาษาหลักเพียงภาษาเดียวสำหรับหน้าวิเคราะห์สัญญาณ RF และคำแนะนำ</string>
+    <string name="settings_language_system">ตามระบบ</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_thai">ไทย</string>
+
+    <!-- RF Analytics & AI Diagnostics Top Bar & Actions -->
+    <string name="analytics_screen_title">วิเคราะห์ RF และ AI</string>
+    <string name="analytics_no_session_selected">ยังไม่ได้เลือกเซสชัน</string>
+    <string name="analytics_action_export_pdf">ส่งออกรายงาน PDF</string>
+    <string name="analytics_action_select_session">เลือกเซสชัน</string>
+    <string name="analytics_pdf_export_success">ส่งออกรายงาน PDF เรียบร้อยแล้ว</string>
+    <string name="analytics_pdf_export_failed">ส่งออกรายงาน PDF ไม่สำเร็จ: %1$s</string>
+    <string name="analytics_gemini_copied">คัดลอกรายงาน Gemini AI แล้ว</string>
+    <string name="analytics_coords_copied">คัดลอกพิกัดแล้ว: %1$s</string>
+    <string name="analytics_map_focus_dismiss">ปิดจุดที่เน้นบนแผนที่</string>
+
+    <!-- Session Picker -->
+    <string name="analytics_session_picker_title">เลือกเซสชันสำหรับวิเคราะห์</string>
+    <string name="analytics_session_live_badge">สด</string>
+    <string name="analytics_session_live_subtitle">%1$d จุดวัด · กำลังบันทึก</string>
+    <string name="analytics_session_saved_subtitle">%1$d จุดวัด · %2$s</string>
+    <string name="analytics_action_close">ปิด</string>
+
+    <!-- Route Health Card -->
+    <string name="analytics_route_health_title">คะแนนคุณภาพเส้นทาง</string>
+    <string name="analytics_grade_excellent">ดีเยี่ยม</string>
+    <string name="analytics_grade_good">ดี</string>
+    <string name="analytics_grade_fair">ปานกลาง</string>
+    <string name="analytics_grade_poor">ต้องปรับปรุง</string>
+    <string name="analytics_grade_na">ไม่มีข้อมูล</string>
+    <string name="analytics_samples_distance">%1$d จุด · %2$s กม.</string>
+    <string name="analytics_metric_rsrp_p10">RSRP P10</string>
+    <string name="analytics_metric_rsrp_p50">RSRP P50</string>
+    <string name="analytics_metric_sinr_p50">SINR P50</string>
+    <string name="analytics_metric_ping_pong">สลับเซลล์ถี่</string>
+    <string name="analytics_export_pdf_button">ส่งออกรายงานตรวจรับ PDF</string>
+
+    <!-- Gemini AI Advisor Card -->
+    <string name="analytics_gemini_title">ผู้ช่วยวิเคราะห์ RF ด้วย Gemini AI</string>
+    <string name="analytics_gemini_idle_desc">วิเคราะห์ข้อมูลสรุปเส้นทางเพื่อให้คำแนะนำการปรับมุมก้มเสาสัญญาณ กำลังส่ง การวางแผน PCI และเกณฑ์การเปลี่ยนเซลล์</string>
+    <string name="analytics_gemini_analyze_btn">วิเคราะห์เส้นทางด้วย Gemini AI</string>
+    <string name="analytics_gemini_analyzing">กำลังวิเคราะห์ด้วย %1$s…</string>
+    <string name="analytics_gemini_report_heading">รายงานคำแนะนำทางวิศวกรรม RF</string>
+    <string name="analytics_gemini_copy_cd">คัดลอกรายงาน AI</string>
+    <string name="analytics_gemini_retry_cd">วิเคราะห์ใหม่</string>
+    <string name="analytics_gemini_retry_btn">ลองวิเคราะห์อีกครั้ง</string>
+
+    <!-- CDF Card -->
+    <string name="analytics_cdf_title">การกระจายตัวสะสมของสัญญาณ (CDF)</string>
+    <string name="analytics_cdf_axis_unit">RSRP (dBm)</string>
+    <string name="analytics_cdf_sim1">ซิม 1</string>
+    <string name="analytics_cdf_sim2">ซิม 2</string>
+    <string name="analytics_cdf_p50_marker">ค่ามัธยฐาน P50: %1$s dBm (50%%)</string>
+    <string name="analytics_cdf_min">ต่ำสุด: %1$s dBm</string>
+    <string name="analytics_cdf_p10">P10: %1$s dBm</string>
+    <string name="analytics_cdf_p50">P50: %1$s dBm</string>
+    <string name="analytics_cdf_p90">P90: %1$s dBm</string>
+    <string name="analytics_cdf_max">สูงสุด: %1$s dBm</string>
+
+    <!-- Diagnostics Summary Header -->
+    <string name="analytics_diagnostics_section_title">สรุปการตรวจพบและความผิดปกติ</string>
+    <string name="analytics_summary_total_findings">พบทั้งหมด</string>
+    <string name="analytics_summary_worst_sinr">SINR ต่ำสุด</string>
+    <string name="analytics_summary_worst_rsrp">RSRP ต่ำสุด</string>
+    <string name="analytics_metric_na">ไม่มีค่า</string>
+
+    <!-- Severity Labels (Colorblind-safe) -->
+    <string name="analytics_severity_critical">วิกฤต</string>
+    <string name="analytics_severity_warning">เตือน</string>
+    <string name="analytics_severity_info">ข้อมูล</string>
+    <string name="analytics_severity_cd">ระดับความรุนแรง%1$s</string>
+
+    <!-- Filters & Sorting -->
+    <string name="analytics_filter_all">ทั้งหมด (%1$d)</string>
+    <string name="analytics_filter_critical">วิกฤต (%1$d)</string>
+    <string name="analytics_filter_warning">เตือน (%1$d)</string>
+    <string name="analytics_filter_info">ข้อมูล (%1$d)</string>
+    <string name="analytics_category_all">ทุกหมวด</string>
+    <string name="analytics_category_coverage">ความครอบคลุม (%1$d)</string>
+    <string name="analytics_category_interference">สัญญาณรบกวน (%1$d)</string>
+    <string name="analytics_category_handover">การเปลี่ยนเซลล์ (%1$d)</string>
+    <string name="analytics_sort_label">เรียง: %1$s</string>
+    <string name="analytics_sort_severity">ความรุนแรง</string>
+    <string name="analytics_sort_time">เวลา</string>
+    <string name="analytics_sort_sinr">SINR ต่ำสุด</string>
+    <string name="analytics_sort_menu_cd">เปลี่ยนลำดับการเรียง</string>
+
+    <!-- Finding Titles (Compact) -->
+    <string name="analytics_finding_title_coverage_hole">จุดอับสัญญาณ</string>
+    <string name="analytics_finding_title_pilot_pollution">สัญญาณรบกวนทับซ้อน</string>
+    <string name="analytics_finding_title_overshooting">สัญญาณล้นพื้นที่</string>
+    <string name="analytics_finding_title_weak_dominance">ไม่มีเซลล์หลักโดดเด่น</string>
+    <string name="analytics_finding_count_badge">×%1$d</string>
+    <string name="analytics_chip_sinr">SINR %1$s dB</string>
+    <string name="analytics_chip_rsrp">RSRP %1$s dBm</string>
+
+    <!-- Metric-Aware Finding Descriptions -->
+    <string name="analytics_desc_pilot_pollution_good">สัญญาณอยู่ในเกณฑ์ดี (%1$d dBm) แต่มีสัญญาณรบกวนรุนแรง (SINR %2$s dB) ส่งผลให้ความเร็วรับส่งข้อมูลลดลง</string>
+    <string name="analytics_desc_pilot_pollution_fair">สัญญาณระดับปานกลาง (%1$d dBm) และมีสัญญาณรบกวนรุนแรง (SINR %2$s dB) ทำให้ความเร็วข้อมูลตกและเกิดการส่งซ้ำ</string>
+    <string name="analytics_desc_pilot_pollution_poor">สัญญาณอ่อน (%1$d dBm) ร่วมกับสัญญาณรบกวนรุนแรง (SINR %2$s dB) เสี่ยงสูงต่อการเชื่อมต่อสะดุดหรือหลุด</string>
+    <string name="analytics_desc_pilot_pollution_generic">ตรวจพบสัญญาณรบกวนระดับสูง (SINR %1$s dB) ทำให้คุณภาพและความเร็วข้อมูลลดลงในบริเวณนี้</string>
+    <string name="analytics_desc_coverage_hole_poor">สัญญาณอ่อนมาก (%1$d dBm) ต่ำกว่าเกณฑ์ความครอบคลุม -110 dBm เสี่ยงสายหลุดและข้อมูลค้าง</string>
+    <string name="analytics_desc_coverage_hole_poor_sinr">สัญญาณอ่อนมาก (%1$d dBm) ต่ำกว่า -110 dBm ร่วมกับสัญญาณรบกวนรุนแรง (SINR %2$s dB) เสี่ยงสายหลุดและข้อมูลค้าง</string>
+    <string name="analytics_desc_weak_dominance">ไม่มีเซลล์หลักที่โดดเด่น (พบเซลล์ข้างเคียง %1$d เซลล์ห่างไม่เกิน 2 dB ที่ %2$d dBm) เสี่ยงการสลับเซลล์ไปมา</string>
+    <string name="analytics_desc_overshooting">สัญญาณจากเซลล์ล้นเกินพื้นที่ให้บริการ (%1$d dBm) ก่อให้เกิดการรบกวนและการเปลี่ยนเซลล์ล่าช้า</string>
+
+    <!-- Recommended Actions -->
+    <string name="analytics_action_label">คำแนะนำเบื้องต้น</string>
+    <string name="analytics_rec_pilot_pollution">ตรวจสอบการชนกันของ PCI ลดพื้นที่ทับซ้อน และปรับมุมก้มเสาสัญญาณเพื่อให้มีเซลล์หลักที่ชัดเจน</string>
+    <string name="analytics_rec_coverage_hole">ตรวจสอบสถานะสถานีฐาน ปรับทิศทางหรือมุมก้มเสา หรือพิจารณาเพิ่มเซลล์เสริมในจุดอับสัญญาณ</string>
+    <string name="analytics_rec_weak_dominance">ปรับค่าพารามิเตอร์เซลล์ข้างเคียงและมุมก้มเสาเพื่อสร้างเซลล์หลักที่โดดเด่นและลดการสลับเซลล์ถี่</string>
+    <string name="analytics_rec_overshooting">เพิ่มมุมก้มเสาสัญญาณและลดกำลังส่งสัญญาณอ้างอิงเพื่อจำกัดขอบเขตพื้นที่ให้บริการ</string>
+
+    <!-- Grouped Stats & Locations -->
+    <string name="analytics_stats_rsrp_label">RSRP (dBm)</string>
+    <string name="analytics_stats_sinr_label">SINR (dB)</string>
+    <string name="analytics_stats_min_avg_max">ต่ำสุด %1$s · เฉลี่ย %2$s · สูงสุด %3$s</string>
+    <string name="analytics_locations_expand">แสดงรายการพิกัด (%1$d)</string>
+    <string name="analytics_locations_collapse">ซ่อนรายการพิกัด (%1$d)</string>
+    <string name="analytics_locations_show_more">แสดงเพิ่มอีก %1$d จุด</string>
+    <string name="analytics_locations_show_all">แสดงทั้งหมด (%1$d)</string>
+    <string name="analytics_action_open_map">เปิดบนแผนที่เส้นทาง</string>
+    <string name="analytics_action_copy_coords">คัดลอกพิกัด</string>
+    <string name="analytics_action_share">แชร์จุดที่พบ</string>
+    <string name="analytics_share_chooser_title">แชร์ผลการวิเคราะห์ RF</string>
+    <string name="analytics_share_template">%1$s [%2$s]\n%3$s\nค่าสัญญาณ: %4$s\nพิกัด: %5$s\nแผนที่: https://maps.google.com/?q=%6$s\nคำแนะนำ: %7$s</string>
+
+    <!-- Mobility Events -->
+    <string name="analytics_mobility_section_title">เหตุการณ์การเปลี่ยนเซลล์ (%1$d)</string>
+    <string name="analytics_mobility_handover">เปลี่ยนเซลล์ปกติ</string>
+    <string name="analytics_mobility_ping_pong">สลับเซลล์ไปมาถี่</string>
+    <string name="analytics_mobility_missed_ho">พลาดการเปลี่ยนเซลล์</string>
+    <string name="analytics_mobility_desc_handover">เปลี่ยนเซลล์จาก PCI %1$s ไปยัง PCI %2$s</string>
+    <string name="analytics_mobility_desc_ping_pong">สลับกลับมายัง PCI %1$s จาก PCI %2$s ภายใน 30 วินาที ควรตรวจสอบค่า Hysteresis และ TTT</string>
+    <string name="analytics_mobility_desc_missed_ho">เซลล์ข้างเคียง PCI %1$s แรงกว่าเซลล์หลัก PCI %2$s อย่างน้อย 6 dB ต่อเนื่องแต่ไม่เปลี่ยนเซลล์</string>
+
+    <!-- Loading, Empty & Error States -->
+    <string name="analytics_loading_label">กำลังวิเคราะห์ข้อมูลสัญญาณ RF…</string>
+    <string name="analytics_empty_no_session_title">ไม่มีข้อมูลการวัดสำหรับวิเคราะห์</string>
+    <string name="analytics_empty_no_session_desc">เริ่มบันทึกในหน้าแดชบอร์ด หรือเลือกเซสชันที่บันทึกไว้จากเมนูด้านบน</string>
+    <string name="analytics_empty_healthy_title">ไม่พบความผิดปกติของสัญญาณ RF</string>
+    <string name="analytics_empty_healthy_desc">จุดวัดทั้งหมดในเซสชันนี้อยู่ในเกณฑ์ความครอบคลุมและสัญญาณรบกวนปกติ</string>
+    <string name="analytics_empty_filter_title">ไม่พบรายการที่ตรงกับตัวกรอง</string>
+    <string name="analytics_empty_filter_desc">ลองเปลี่ยนระดับความรุนแรงหรือหมวดหมู่เพื่อดูรายการทั้งหมด</string>
+    <string name="analytics_action_reset_filters">ล้างตัวกรอง</string>
+    <string name="analytics_error_title">ไม่สามารถวิเคราะห์เซสชันได้</string>
+    <string name="analytics_error_desc">โหลดหรือประมวลผลข้อมูลไม่สำเร็จ (%1$s)</string>
+    <string name="analytics_error_unknown">ข้อผิดพลาดที่ไม่ทราบสาเหตุ</string>
+    <string name="analytics_action_retry">ลองใหม่</string>
 </resources>

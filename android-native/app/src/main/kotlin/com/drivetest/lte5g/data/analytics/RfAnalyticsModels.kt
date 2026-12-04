@@ -23,7 +23,20 @@ data class RfProblemArea(
     val timestamp: Long,
     val title: String,
     val description: String,
-    val metricSummary: String
+    val metricSummary: String,
+    val rsrpDbm: Int? = null,
+    val sinrDb: Double? = null,
+    val servingPci: Int? = null,
+    val neighborCount: Int = 0
+)
+
+data class MapFocusPoint(
+    val sessionId: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val title: String,
+    val metricsSummary: String,
+    val severity: ProblemSeverity
 )
 
 enum class MobilityEventType(val label: String) {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.drivetest.lte5g.cloud.CloudConfigRepository
 import com.drivetest.lte5g.cloud.CloudTelemetrySyncManager
+import com.drivetest.lte5g.data.analytics.MapFocusPoint
 import com.drivetest.lte5g.model.CellMetrics
 import com.drivetest.lte5g.model.DriveTestSample
 import com.drivetest.lte5g.model.DriveTestSession
@@ -238,6 +239,9 @@ object SessionRepository {
     private val _selectedSessionForMap = MutableStateFlow<DriveTestSession?>(null)
     val selectedSessionForMap: StateFlow<DriveTestSession?> = _selectedSessionForMap.asStateFlow()
 
+    private val _mapFocusPoint = MutableStateFlow<MapFocusPoint?>(null)
+    val mapFocusPoint: StateFlow<MapFocusPoint?> = _mapFocusPoint.asStateFlow()
+
     @Volatile
     private var storageDir: File? = null
     @Volatile
@@ -261,6 +265,7 @@ object SessionRepository {
         _sessions.value = emptyList()
         _activeSession.value = null
         _selectedSessionForMap.value = null
+        _mapFocusPoint.value = null
         activeAccumulator = null
         loadedSampleSessionIds.clear()
         lastSessionId = 0L
@@ -626,6 +631,22 @@ object SessionRepository {
         }
     }
 
+    fun focusMapOnPoint(point: MapFocusPoint) {
+        val targetSession = if (_activeSession.value?.id == point.sessionId) {
+            _activeSession.value
+        } else {
+            _sessions.value.firstOrNull { it.id == point.sessionId }
+        }
+        if (targetSession != null) {
+            selectSessionForMap(targetSession)
+        }
+        _mapFocusPoint.value = point
+    }
+
+    fun clearMapFocusPoint() {
+        _mapFocusPoint.value = null
+    }
+
     /**
      * Lazy-loads samples for [sessionId] from disk if not already in memory.
      * Safe to call from background threads; updates [sessions] and [selectedSessionForMap].
@@ -679,17 +700,27 @@ object SessionRepository {
         }
     }
 
-    fun loadSessionSamplesAsync(sessionId: Long, onLoaded: ((DriveTestSession?) -> Unit)? = null) {
+    fun loadSessionSamplesAsync(
+        sessionId: Long,
+        onLoaded: ((DriveTestSession?) -> Unit)? = null,
+        onError: ((Throwable) -> Unit)? = null
+    ) {
         val existing = synchronized(this) {
             _sessions.value.firstOrNull { it.id == sessionId }
         }
-        if (existing != null && (existing.samples.isNotEmpty() || existing.sampleCount == 0 || sessionId in loadedSampleSessionIds)) {
+        if (existing != null && (existing.samples.isEmpty().not() || existing.sampleCount == 0 || sessionId in loadedSampleSessionIds)) {
             onLoaded?.invoke(existing)
             return
         }
         writerExecutor.execute {
-            val hydrated = ensureSessionSamplesLoaded(sessionId)
-            onLoaded?.invoke(hydrated)
+            try {
+                val hydrated = ensureSessionSamplesLoaded(sessionId)
+                onLoaded?.invoke(hydrated)
+            } catch (t: Throwable) {
+                safeLogError("Failed to hydrate samples for $sessionId", t)
+                onError?.invoke(t)
+                onLoaded?.invoke(null)
+            }
         }
     }
 

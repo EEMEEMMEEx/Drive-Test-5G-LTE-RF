@@ -131,6 +131,26 @@ class RfAnalyticsEngineTest {
         val interference = problems[2]
         assertEquals(RfProblemType.PILOT_POLLUTION_INTERFERENCE, interference.type)
         assertEquals(ProblemSeverity.HIGH, interference.severity)
+        assertEquals(-85, interference.rsrpDbm)
+        assertEquals(-4.0, interference.sinrDb!!, 0.001)
+        assertTrue(interference.description.startsWith("Fair signal (-85 dBm)"))
+        assertFalse(interference.description.contains("แรง"))
+        assertFalse(interference.description.contains("Good signal"))
+    }
+
+    @Test
+    fun detectProblemAreas_usesMetricAwareDescriptionForGoodVsFairRsrp() {
+        val samples = listOf(
+            createSample(1, 1000L, rsrp = -78, sinr = -2.0),
+            createSample(2, 2000L, rsrp = -93, sinr = -4.0)
+        )
+
+        val problems = RfAnalyticsEngine.detectProblemAreas(samples)
+        assertEquals(2, problems.size)
+        assertTrue(problems[0].description.startsWith("Good signal (-78 dBm)"))
+        assertTrue(problems[1].description.startsWith("Fair signal (-93 dBm)"))
+        assertEquals(-93, problems[1].rsrpDbm)
+        assertEquals(-4.0, problems[1].sinrDb!!, 0.001)
     }
 
     @Test

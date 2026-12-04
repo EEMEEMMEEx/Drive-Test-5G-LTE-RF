@@ -1,5 +1,8 @@
 package com.drivetest.lte5g.ui.settings
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,7 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drivetest.lte5g.BuildConfig
+import com.drivetest.lte5g.R
 import com.drivetest.lte5g.ai.GeminiRfAdvisor
+import com.drivetest.lte5g.data.AppLanguage
+import com.drivetest.lte5g.data.AppLanguageManager
 import com.drivetest.lte5g.cloud.CloudConfigRepository
 import com.drivetest.lte5g.cloud.CloudTelemetrySyncManager
 import com.drivetest.lte5g.cloud.GoogleDriveAutoUploader
@@ -170,6 +178,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val appLanguage by AppLanguageManager.currentLanguage.collectAsStateWithLifecycle()
     val measurementCadence by DriveTestForegroundService.measurementCadence.collectAsStateWithLifecycle()
 
     val isDualSimMode by DriveTestForegroundService.isDualSimMode.collectAsStateWithLifecycle()
@@ -210,6 +219,7 @@ fun SettingsScreen(
     var showPlayFallback by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        AppLanguageManager.initialize(context)
         OtaUpdateManager.init(context)
     }
 
@@ -342,6 +352,89 @@ fun SettingsScreen(
                 reason = playReason,
                 onDismiss = { showPlayFallback = false }
             )
+        }
+
+        // App Language Card (System / English / Thai)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = TelemetryCardBg),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, TelemetryCardStroke, RoundedCornerShape(14.dp))
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Language,
+                        contentDescription = null,
+                        tint = TelemetryCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_language_title),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF94A3B8)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_language_subtitle),
+                    fontSize = 12.sp,
+                    color = Color(0xFFCBD5E1),
+                    lineHeight = 16.sp
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val options = listOf(
+                        AppLanguage.SYSTEM to stringResource(R.string.settings_language_system),
+                        AppLanguage.ENGLISH to stringResource(R.string.settings_language_english),
+                        AppLanguage.THAI to stringResource(R.string.settings_language_thai)
+                    )
+                    options.forEach { (lang, label) ->
+                        val selected = appLanguage == lang
+                        Surface(
+                            color = if (selected) Color(0xFF0C4A6E) else Color(0xFF1E293B),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) TelemetryCyan else Color(0xFF334155)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clickable(role = Role.RadioButton) {
+                                    if (appLanguage != lang) {
+                                        AppLanguageManager.setLanguage(context, lang)
+                                        context.findHostActivity()?.recreate()
+                                    }
+                                }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) Color.White else Color(0xFFCBD5E1),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Measurement Cadence Configuration Card
@@ -1535,6 +1628,12 @@ fun GeminiAiOptimizationCard(
             }
         }
     }
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
 }
 
 @Composable

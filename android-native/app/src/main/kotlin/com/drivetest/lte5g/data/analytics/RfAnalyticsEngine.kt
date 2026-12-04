@@ -189,6 +189,7 @@ object RfAnalyticsEngine {
         for (sample in samples) {
             val rsrp = sample.metrics.nr?.ssRsrp ?: sample.metrics.lte?.rsrp
             val sinr = sample.metrics.nr?.ssSinr ?: sample.metrics.lte?.rssnr
+            val servingPci = sample.metrics.nr?.pci ?: sample.metrics.lte?.pci
             val neighbors = sample.metrics.neighbors
 
             if (rsrp != null) {
@@ -203,14 +204,22 @@ object RfAnalyticsEngine {
                             longitude = sample.longitude,
                             timestamp = sample.timestamp,
                             title = "Coverage Hole: RSRP ${rsrp} dBm",
-                            description = "สัญญาณวิกฤตต่ำกว่าเกณฑ์มาตรฐาน (-110 dBm) เสี่ยงสายหลุดและ Data Stalling",
-                            metricSummary = "RSRP: ${rsrp} dBm, SINR: ${sinr?.let { String.format("%.1f", it) } ?: "N/A"} dB"
+                            description = "Poor signal (${rsrp} dBm) below coverage threshold (-110 dBm); high risk of dropped calls or data stalls.",
+                            metricSummary = "RSRP: ${rsrp} dBm, SINR: ${sinr?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "N/A"} dB",
+                            rsrpDbm = rsrp,
+                            sinrDb = sinr,
+                            servingPci = servingPci
                         )
                     )
                 }
-                // 2. Pilot Pollution / High Interference (RSRP is good >= -95 dBm, but SINR < 0.0 dB)
+                // 2. Pilot Pollution / High Interference (RSRP >= -95 dBm, but SINR < 0.0 dB)
                 else if (rsrp >= -95 && sinr != null && sinr < 0.0) {
                     val severity = if (sinr < -3.0) ProblemSeverity.HIGH else ProblemSeverity.MEDIUM
+                    val signalQualityLabel = when {
+                        rsrp >= -80 -> "Good signal"
+                        rsrp >= -100 -> "Fair signal"
+                        else -> "Poor signal"
+                    }
                     problems.add(
                         RfProblemArea(
                             type = RfProblemType.PILOT_POLLUTION_INTERFERENCE,
@@ -218,9 +227,12 @@ object RfAnalyticsEngine {
                             latitude = sample.latitude,
                             longitude = sample.longitude,
                             timestamp = sample.timestamp,
-                            title = "Pilot Pollution / High Interference: SINR ${String.format("%.1f", sinr)} dB",
-                            description = "สัญญาณรับได้แรง (${rsrp} dBm) แต่มีคลื่นรบกวนสูง (SINR ติดลบ) ส่งผลให้ Throughput ดิ่งลง",
-                            metricSummary = "RSRP: ${rsrp} dBm, SINR: ${String.format("%.1f", sinr)} dB"
+                            title = "Pilot Pollution / High Interference: SINR ${String.format(java.util.Locale.US, "%.1f", sinr)} dB",
+                            description = "$signalQualityLabel (${rsrp} dBm) with severe interference (SINR ${String.format(java.util.Locale.US, "%.1f", sinr)} dB), degrading throughput.",
+                            metricSummary = "RSRP: ${rsrp} dBm, SINR: ${String.format(java.util.Locale.US, "%.1f", sinr)} dB",
+                            rsrpDbm = rsrp,
+                            sinrDb = sinr,
+                            servingPci = servingPci
                         )
                     )
                 }
@@ -238,9 +250,13 @@ object RfAnalyticsEngine {
                                 latitude = sample.latitude,
                                 longitude = sample.longitude,
                                 timestamp = sample.timestamp,
-                                title = "Weak Dominance (เซลล์ข้างเคียง ${strongNeighbors.size} เซลล์แย่งสัญญาณ)",
-                                description = "ไม่มีเซลล์หลักที่มีระดับสัญญาณโดดเด่น เสี่ยงต่อ Handover Oscillation",
-                                metricSummary = "Serving RSRP: ${rsrp} dBm, Neighbors: ${strongNeighbors.mapNotNull { it.pci }.joinToString()}"
+                                title = "Weak Dominance (${strongNeighbors.size} competing neighbors)",
+                                description = "No dominant serving cell (${strongNeighbors.size} neighbors within 2 dB); elevated handover oscillation risk.",
+                                metricSummary = "Serving RSRP: ${rsrp} dBm, Neighbors: ${strongNeighbors.mapNotNull { it.pci }.joinToString()}",
+                                rsrpDbm = rsrp,
+                                sinrDb = sinr,
+                                servingPci = servingPci,
+                                neighborCount = strongNeighbors.size
                             )
                         )
                     }

@@ -5,4 +5,156 @@
     <string name="notif_signal_accessibility">Signal %1$s, recording %2$s</string>
     <string name="notif_recording_fallback_title">Drive Test Recording</string>
     <string name="notif_recording_fallback_text">Recording in progress…</string>
+
+    <!-- App Language Settings -->
+    <string name="settings_language_title">APP LANGUAGE</string>
+    <string name="settings_language_subtitle">Select one consistent language for RF diagnostics and analytics screens.</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_thai">ไทย</string>
+
+    <!-- RF Analytics & AI Diagnostics Top Bar & Actions -->
+    <string name="analytics_screen_title">RF Analytics &amp; AI Diagnostics</string>
+    <string name="analytics_no_session_selected">No session selected</string>
+    <string name="analytics_action_export_pdf">Export PDF report</string>
+    <string name="analytics_action_select_session">Select session</string>
+    <string name="analytics_pdf_export_success">PDF report exported successfully</string>
+    <string name="analytics_pdf_export_failed">Failed to export PDF: %1$s</string>
+    <string name="analytics_gemini_copied">Gemini AI report copied</string>
+    <string name="analytics_coords_copied">Coordinates copied: %1$s</string>
+    <string name="analytics_map_focus_dismiss">Dismiss focused point</string>
+
+    <!-- Session Picker -->
+    <string name="analytics_session_picker_title">Select session to analyze</string>
+    <string name="analytics_session_live_badge">LIVE</string>
+    <string name="analytics_session_live_subtitle">%1$d samples · Recording</string>
+    <string name="analytics_session_saved_subtitle">%1$d samples · %2$s</string>
+    <string name="analytics_action_close">Close</string>
+
+    <!-- Route Health Card -->
+    <string name="analytics_route_health_title">Route Health Score</string>
+    <string name="analytics_grade_excellent">Excellent</string>
+    <string name="analytics_grade_good">Good</string>
+    <string name="analytics_grade_fair">Fair</string>
+    <string name="analytics_grade_poor">Poor</string>
+    <string name="analytics_grade_na">N/A</string>
+    <string name="analytics_samples_distance">%1$d pts · %2$s km</string>
+    <string name="analytics_metric_rsrp_p10">RSRP P10</string>
+    <string name="analytics_metric_rsrp_p50">RSRP P50</string>
+    <string name="analytics_metric_sinr_p50">SINR P50</string>
+    <string name="analytics_metric_ping_pong">Ping-Pong</string>
+    <string name="analytics_export_pdf_button">Export PDF Acceptance Report</string>
+
+    <!-- Gemini AI Advisor Card -->
+    <string name="analytics_gemini_title">Gemini AI RF Advisor</string>
+    <string name="analytics_gemini_idle_desc">Analyze route telemetry for actionable tuning recommendations on antenna tilt, power, PCI planning, and handover thresholds.</string>
+    <string name="analytics_gemini_analyze_btn">Analyze Route with Gemini AI</string>
+    <string name="analytics_gemini_analyzing">Analyzing route with %1$s…</string>
+    <string name="analytics_gemini_report_heading">RF Engineering Recommendations</string>
+    <string name="analytics_gemini_copy_cd">Copy AI report</string>
+    <string name="analytics_gemini_retry_cd">Re-analyze route</string>
+    <string name="analytics_gemini_retry_btn">Retry Analysis</string>
+
+    <!-- CDF Card -->
+    <string name="analytics_cdf_title">Cumulative Distribution (CDF)</string>
+    <string name="analytics_cdf_axis_unit">RSRP (dBm)</string>
+    <string name="analytics_cdf_sim1">SIM 1</string>
+    <string name="analytics_cdf_sim2">SIM 2</string>
+    <string name="analytics_cdf_p50_marker">P50 Median: %1$s dBm (50%%)</string>
+    <string name="analytics_cdf_min">Min: %1$s dBm</string>
+    <string name="analytics_cdf_p10">P10: %1$s dBm</string>
+    <string name="analytics_cdf_p50">P50: %1$s dBm</string>
+    <string name="analytics_cdf_p90">P90: %1$s dBm</string>
+    <string name="analytics_cdf_max">Max: %1$s dBm</string>
+
+    <!-- Diagnostics Summary Header -->
+    <string name="analytics_diagnostics_section_title">Diagnostics Summary &amp; Findings</string>
+    <string name="analytics_summary_total_findings">Total Findings</string>
+    <string name="analytics_summary_worst_sinr">Worst SINR</string>
+    <string name="analytics_summary_worst_rsrp">Worst RSRP</string>
+    <string name="analytics_metric_na">N/A</string>
+
+    <!-- Severity Labels (Colorblind-safe) -->
+    <string name="analytics_severity_critical">Critical</string>
+    <string name="analytics_severity_warning">Warning</string>
+    <string name="analytics_severity_info">Info</string>
+    <string name="analytics_severity_cd">%1$s severity</string>
+
+    <!-- Filters & Sorting -->
+    <string name="analytics_filter_all">All (%1$d)</string>
+    <string name="analytics_filter_critical">Critical (%1$d)</string>
+    <string name="analytics_filter_warning">Warning (%1$d)</string>
+    <string name="analytics_filter_info">Info (%1$d)</string>
+    <string name="analytics_category_all">All Types</string>
+    <string name="analytics_category_coverage">Coverage (%1$d)</string>
+    <string name="analytics_category_interference">Interference (%1$d)</string>
+    <string name="analytics_category_handover">Handover (%1$d)</string>
+    <string name="analytics_sort_label">Sort: %1$s</string>
+    <string name="analytics_sort_severity">Severity</string>
+    <string name="analytics_sort_time">Time</string>
+    <string name="analytics_sort_sinr">Worst SINR</string>
+    <string name="analytics_sort_menu_cd">Change sort order</string>
+
+    <!-- Finding Titles (Compact) -->
+    <string name="analytics_finding_title_coverage_hole">Coverage Hole</string>
+    <string name="analytics_finding_title_pilot_pollution">Pilot Pollution</string>
+    <string name="analytics_finding_title_overshooting">Overshooting Cell</string>
+    <string name="analytics_finding_title_weak_dominance">Weak Dominance</string>
+    <string name="analytics_finding_count_badge">×%1$d</string>
+    <string name="analytics_chip_sinr">SINR %1$s dB</string>
+    <string name="analytics_chip_rsrp">RSRP %1$s dBm</string>
+
+    <!-- Metric-Aware Finding Descriptions -->
+    <string name="analytics_desc_pilot_pollution_good">Good signal (%1$d dBm) with severe interference (SINR %2$s dB), degrading throughput and modulation.</string>
+    <string name="analytics_desc_pilot_pollution_fair">Fair signal (%1$d dBm) with severe interference (SINR %2$s dB), causing throughput drops and retransmissions.</string>
+    <string name="analytics_desc_pilot_pollution_poor">Poor signal (%1$d dBm) with severe interference (SINR %2$s dB), creating high risk of packet loss and link drops.</string>
+    <string name="analytics_desc_pilot_pollution_generic">Elevated downlink interference detected (SINR %1$s dB), degrading throughput along this segment.</string>
+    <string name="analytics_desc_coverage_hole_poor">Poor signal (%1$d dBm) below the -110 dBm coverage floor, risking call drops and data stalls.</string>
+    <string name="analytics_desc_coverage_hole_poor_sinr">Poor signal (%1$d dBm) below -110 dBm with severe interference (SINR %2$s dB), risking call drops and stalls.</string>
+    <string name="analytics_desc_weak_dominance">No dominant serving cell (%1$d neighbors within 2 dB at %2$d dBm), increasing handover oscillation risk.</string>
+    <string name="analytics_desc_overshooting">Serving cell reaches beyond its intended footprint (%1$d dBm), causing interference and late handovers.</string>
+
+    <!-- Recommended Actions -->
+    <string name="analytics_action_label">Recommended action</string>
+    <string name="analytics_rec_pilot_pollution">Check PCI overlap, trim overlapping sectors, and adjust electrical downtilt to restore a dominant server.</string>
+    <string name="analytics_rec_coverage_hole">Verify site availability, optimize antenna azimuth/tilt, or evaluate a fill-in sector for coverage gaps.</string>
+    <string name="analytics_rec_weak_dominance">Tune neighbor cell CIO/A3 handover margins and antenna tilt to establish clear cell dominance.</string>
+    <string name="analytics_rec_overshooting">Increase antenna downtilt and reduce reference signal power to contain cell footprint.</string>
+
+    <!-- Grouped Stats & Locations -->
+    <string name="analytics_stats_rsrp_label">RSRP (dBm)</string>
+    <string name="analytics_stats_sinr_label">SINR (dB)</string>
+    <string name="analytics_stats_min_avg_max">Min %1$s · Avg %2$s · Max %3$s</string>
+    <string name="analytics_locations_expand">Show locations (%1$d)</string>
+    <string name="analytics_locations_collapse">Hide locations (%1$d)</string>
+    <string name="analytics_locations_show_more">Show %1$d more</string>
+    <string name="analytics_locations_show_all">Show all (%1$d)</string>
+    <string name="analytics_action_open_map">Open on Route Map</string>
+    <string name="analytics_action_copy_coords">Copy coordinates</string>
+    <string name="analytics_action_share">Share finding</string>
+    <string name="analytics_share_chooser_title">Share RF Finding</string>
+    <string name="analytics_share_template">%1$s [%2$s]\n%3$s\nMetrics: %4$s\nCoordinates: %5$s\nMap: https://maps.google.com/?q=%6$s\nAction: %7$s</string>
+
+    <!-- Mobility Events -->
+    <string name="analytics_mobility_section_title">Mobility &amp; Handover Events (%1$d)</string>
+    <string name="analytics_mobility_handover">Normal Handover</string>
+    <string name="analytics_mobility_ping_pong">Ping-Pong Handover</string>
+    <string name="analytics_mobility_missed_ho">Missed Handover</string>
+    <string name="analytics_mobility_desc_handover">Handover from PCI %1$s to PCI %2$s.</string>
+    <string name="analytics_mobility_desc_ping_pong">Rapid switch back to PCI %1$s from PCI %2$s within 30 s; review hysteresis and TTT.</string>
+    <string name="analytics_mobility_desc_missed_ho">Neighbor PCI %1$s remained at least 6 dB stronger than serving PCI %2$s without handover.</string>
+
+    <!-- Loading, Empty & Error States -->
+    <string name="analytics_loading_label">Analyzing RF telemetry…</string>
+    <string name="analytics_empty_no_session_title">No drive test data to analyze</string>
+    <string name="analytics_empty_no_session_desc">Start recording on the Dashboard or pick a saved session from the top menu.</string>
+    <string name="analytics_empty_healthy_title">No RF anomalies detected</string>
+    <string name="analytics_empty_healthy_desc">All measured samples in this session stayed within coverage and interference thresholds.</string>
+    <string name="analytics_empty_filter_title">No findings match the active filters</string>
+    <string name="analytics_empty_filter_desc">Try selecting another severity level or category to inspect all findings.</string>
+    <string name="analytics_action_reset_filters">Reset Filters</string>
+    <string name="analytics_error_title">Unable to analyze session</string>
+    <string name="analytics_error_desc">Failed to load or process drive test samples (%1$s).</string>
+    <string name="analytics_error_unknown">unexpected error</string>
+    <string name="analytics_action_retry">Retry</string>
 </resources>

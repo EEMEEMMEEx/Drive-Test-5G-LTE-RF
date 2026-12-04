@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
@@ -26,13 +28,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.drivetest.lte5g.R
 import com.drivetest.lte5g.data.CellSiteRepository
 import com.drivetest.lte5g.data.SessionRepository
+import com.drivetest.lte5g.data.analytics.ProblemSeverity
 import com.drivetest.lte5g.export.CellSiteOverlay
 import com.drivetest.lte5g.export.ServingLinkStatus
 import com.drivetest.lte5g.service.DriveTestForegroundService
@@ -108,6 +115,7 @@ fun DriveTestMapScreen(
     val isDualSimMode by DriveTestForegroundService.isDualSimMode.collectAsStateWithLifecycle()
     val activeSession by SessionRepository.activeSession.collectAsStateWithLifecycle()
     val selectedSession by SessionRepository.selectedSessionForMap.collectAsStateWithLifecycle()
+    val mapFocusPoint by SessionRepository.mapFocusPoint.collectAsStateWithLifecycle()
     val cellSites by CellSiteRepository.sites.collectAsStateWithLifecycle()
 
     // Map UI state
@@ -228,8 +236,18 @@ fun DriveTestMapScreen(
         }
     }
 
-    // Auto-center map on new sample or when a session is selected
-    LaunchedEffect(latestSample, selectedSession) {
+    // Focus camera on a coordinate tapped from RF Analytics
+    LaunchedEffect(mapFocusPoint) {
+        val focus = mapFocusPoint ?: return@LaunchedEffect
+        cameraPositionState.position = CameraPosition.fromLatLngZoom(
+            LatLng(focus.latitude, focus.longitude),
+            17f
+        )
+    }
+
+    // Auto-center map on new sample or when a session is selected (yields while a focus point is active)
+    LaunchedEffect(latestSample, selectedSession, mapFocusPoint) {
+        if (mapFocusPoint != null) return@LaunchedEffect
         val target = if (isRecording) {
             latestSample?.let { LatLng(it.latitude, it.longitude) }
         } else {
@@ -358,6 +376,80 @@ fun DriveTestMapScreen(
                     snippet = "Route end",
                     icon = circleMarkerIcon(SignalTier5)
                 )
+            }
+
+            // Highlighted marker for a finding coordinate opened from RF Analytics
+            mapFocusPoint?.let { focus ->
+                val focusColor = when (focus.severity) {
+                    ProblemSeverity.HIGH -> SignalTier5
+                    ProblemSeverity.MEDIUM -> SignalTier4
+                    ProblemSeverity.LOW -> TelemetryCyan
+                }
+                Marker(
+                    state = rememberUpdatedMarkerState(position = LatLng(focus.latitude, focus.longitude)),
+                    title = focus.title,
+                    snippet = focus.metricsSummary,
+                    icon = circleMarkerIcon(focusColor)
+                )
+            }
+        }
+
+        // Focused RF finding callout banner (dismissible)
+        mapFocusPoint?.let { focus ->
+            val accentColor = when (focus.severity) {
+                ProblemSeverity.HIGH -> SignalTier5
+                ProblemSeverity.MEDIUM -> SignalTier4
+                ProblemSeverity.LOW -> TelemetryCyan
+            }
+            Surface(
+                color = TelemetryCardBg.copy(alpha = 0.96f),
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, accentColor),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
+                    .fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Place,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = focus.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${focus.metricsSummary} · ${String.format(Locale.US, "%.5f, %.5f", focus.latitude, focus.longitude)}",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color(0xFFCBD5E1),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { SessionRepository.clearMapFocusPoint() },
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.analytics_map_focus_dismiss),
+                            tint = Color(0xFFCBD5E1)
+                        )
+                    }
+                }
             }
         }
 
