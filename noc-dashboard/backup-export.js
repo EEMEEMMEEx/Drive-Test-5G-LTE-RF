@@ -1,5 +1,5 @@
 /**
- * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.19.0
+ * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.20.0
  *
  * Read-only backup exporter for Firebase RTDB archived sessions (/fleet/sessions & /fleet/trails).
  * Features:
@@ -66,7 +66,12 @@
     'sim2Rsrp',
     'sim2Rsrq',
     'sim2Sinr',
-    'sim2Cqi'
+    'sim2Cqi',
+    'pingMs',
+    'jitterMs',
+    'lossPct',
+    'dlMbps',
+    'ulMbps'
   ];
 
   // ---------------------------------------------------------------------------
@@ -243,7 +248,14 @@
       sim2Rsrp: toFiniteNumberOrNull(raw.sim2Rsrp),
       sim2Rsrq: toFiniteNumberOrNull(raw.sim2Rsrq),
       sim2Sinr: toFiniteNumberOrNull(raw.sim2Sinr),
-      sim2Cqi: toFiniteNumberOrNull(raw.sim2Cqi)
+      sim2Cqi: toFiniteNumberOrNull(raw.sim2Cqi),
+      pingMs: toFiniteNumberOrNull(raw.pingMs ?? raw.qos?.pingMs),
+      jitterMs: toFiniteNumberOrNull(raw.jitterMs ?? raw.qos?.jitterMs),
+      lossPct: toFiniteNumberOrNull(raw.lossPct ?? raw.packetLossPct ?? raw.qos?.packetLossPct),
+      dlMbps: toFiniteNumberOrNull(raw.dlMbps ?? raw.downloadMbps ?? raw.qos?.downloadMbps),
+      ulMbps: toFiniteNumberOrNull(raw.ulMbps ?? raw.uploadMbps ?? raw.qos?.uploadMbps),
+      qosAt: toFiniteNumberOrNull(raw.qosAt ?? raw.qos?.measuredAt),
+      qosTpAt: toFiniteNumberOrNull(raw.qosTpAt ?? raw.qos?.throughputMeasuredAt)
     };
 
     return normalized;
@@ -274,6 +286,30 @@
     const pcis = Array.from(new Set(samples.map((p) => p.pci).filter((v) => v !== null && v !== undefined && v !== '')));
     const cellIds = Array.from(new Set(samples.map((p) => p.cellId).filter((v) => v !== null && v !== undefined && v !== '')));
     const sim2Ops = Array.from(new Set(samples.map((p) => p.sim2Operator).filter(Boolean)));
+
+    const seenPing = new Set();
+    const seenTp = new Set();
+    const pings = [];
+    const dls = [];
+    const uls = [];
+    for (const p of samples) {
+      const pKey = p.qosAt ?? p.ts;
+      if (p.pingMs !== null && p.pingMs !== undefined && !seenPing.has(pKey)) {
+        seenPing.add(pKey);
+        pings.push(p.pingMs);
+      }
+      const tpKey = p.qosTpAt ?? pKey;
+      if ((p.dlMbps !== null && p.dlMbps !== undefined) || (p.ulMbps !== null && p.ulMbps !== undefined)) {
+        if (!seenTp.has(tpKey)) {
+          seenTp.add(tpKey);
+          if (p.dlMbps !== null && p.dlMbps !== undefined) dls.push(p.dlMbps);
+          if (p.ulMbps !== null && p.ulMbps !== undefined) uls.push(p.ulMbps);
+        }
+      }
+    }
+    const avgPingMs = toFiniteNumberOrNull(s.avgPingMs) ?? (pings.length ? Math.round((pings.reduce((a, b) => a + b, 0) / pings.length) * 10) / 10 : null);
+    const avgDlMbps = toFiniteNumberOrNull(s.avgDlMbps) ?? (dls.length ? Math.round((dls.reduce((a, b) => a + b, 0) / dls.length) * 10) / 10 : null);
+    const avgUlMbps = toFiniteNumberOrNull(s.avgUlMbps) ?? (uls.length ? Math.round((uls.reduce((a, b) => a + b, 0) / uls.length) * 10) / 10 : null);
 
     const rat = s.rat || (first && first.rat) || null;
     const operator = s.operator || (first && first.operator) || null;
@@ -308,6 +344,14 @@
         avgSinr: sinrs.length
           ? Math.round((sinrs.reduce((acc, v) => acc + v, 0) / sinrs.length) * 10) / 10
           : null
+      },
+      qosSummary: {
+        avgPingMs,
+        avgDlMbps,
+        avgUlMbps,
+        peakDlMbps: dls.length ? Math.round(Math.max(...dls) * 10) / 10 : null,
+        peakUlMbps: uls.length ? Math.round(Math.max(...uls) * 10) / 10 : null,
+        qosBytesUsed: toFiniteNumberOrNull(s.qosBytesUsed) ?? 0
       },
       reportedSampleCount: Number(s.sampleCount) || 0,
       exportedSampleCount: samples.length
@@ -699,7 +743,7 @@
     const headerMeta = {
       schemaVersion: BACKUP_SCHEMA_VERSION,
       format: 'drive-test-noc-backup-json',
-      consoleVersion: context.consoleVersion || '1.19.0',
+      consoleVersion: context.consoleVersion || '1.20.0',
       readOnly: true,
       exportedAt: exportedAt.getTime(),
       exportedAtIso: exportedAt.toISOString(),
@@ -829,7 +873,12 @@
           escapeCsvField(p.sim2Rsrp),
           escapeCsvField(p.sim2Rsrq),
           escapeCsvField(p.sim2Sinr),
-          escapeCsvField(p.sim2Cqi)
+          escapeCsvField(p.sim2Cqi),
+          escapeCsvField(p.pingMs),
+          escapeCsvField(p.jitterMs),
+          escapeCsvField(p.lossPct),
+          escapeCsvField(p.dlMbps),
+          escapeCsvField(p.ulMbps)
         ].join(',');
 
         rowBuffer.push(`${row}\r\n`);
@@ -920,7 +969,7 @@
 
     const serializerContext = {
       exportedAt,
-      consoleVersion: options.consoleVersion || '1.19.0',
+      consoleVersion: options.consoleVersion || '1.20.0',
       firebaseUrl: options.firebaseUrl,
       scope: options.scope || 'all',
       vehicleId: options.vehicleId || null,

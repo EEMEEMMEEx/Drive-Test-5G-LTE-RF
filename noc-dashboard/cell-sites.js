@@ -378,7 +378,7 @@
     return parts.join('');
   }
 
-  function buildCellSitesCloudPayload(sites, source = 'NOC Dashboard v1.19.0', updatedAt = Date.now()) {
+  function buildCellSitesCloudPayload(sites, source = 'NOC Dashboard v1.20.0', updatedAt = Date.now()) {
     const clean = (Array.isArray(sites) ? sites : []).map((s) => ({
       siteName: String(s.siteName || 'Site'),
       lat: Number(s.lat),
@@ -451,7 +451,7 @@
     return parseCellSitesCloudPayload(json);
   }
 
-  async function pushCellSitesToFirebase(firebaseUrl, token = '', sites = [], source = 'NOC Dashboard v1.19.0', fetchImpl = null) {
+  async function pushCellSitesToFirebase(firebaseUrl, token = '', sites = [], source = 'NOC Dashboard v1.20.0', fetchImpl = null) {
     const url = buildFirebaseCellSitesUrl(firebaseUrl, token);
     const fetcher = fetchImpl || (typeof fetch === 'function' ? fetch : null);
     if (!url || !fetcher) return { ok: false, updatedAt: Date.now() };

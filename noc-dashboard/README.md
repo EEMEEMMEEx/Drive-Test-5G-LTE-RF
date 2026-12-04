@@ -1,4 +1,4 @@
-# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.19.0`)
+# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.20.0`)
 
 Web Console สำหรับศูนย์ปฏิบัติการโครงข่าย (Network Operations Center — NOC) แสดงตำแหน่งรถทดสอบสัญญาณภาคสนามแบบ Real-Time พร้อมวิเคราะห์ค่า RF Telemetry 5G NR / LTE แบบ Dual-SIM, เล่นข้อมูลย้อนหลัง (Historical Session Playback) และสร้างแผนที่ความครอบคลุมสัญญาณ (Multi-Vehicle Coverage Heatmap) อัตโนมัติโดยไม่ต้องมีขั้นตอน build
 
@@ -28,11 +28,12 @@ Web Console สำหรับศูนย์ปฏิบัติการโ�
    - เอนจินคำนวณการกระจายสัญญาณเชิงพื้นที่แบบ **Inverse Distance Weighting (IDW)** บน HTML5 Canvas ซิงก์กับ Leaflet โดยไม่มี dependency ภายนอกเพิ่ม
    - สลับมิติได้ระหว่าง **RSRP** (`-135` ถึง `-55 dBm`) และ **SINR** (`-10` ถึง `30 dB`) พร้อมสไลเดอร์ปรับความโปร่งใส (`15%–95%`, ค่าเริ่มต้น `52%`) และปรับ Legend อัตโนมัติ
    - ใช้งานได้ทั้งข้อมูลจากรถทุกคันในโหมด Live Fleet และข้อมูลเส้นทางในโหมด Historical Playback
-4. **Dual-SIM RF Inspector:**
+4. **Dual-SIM RF Inspector & Active QoS Strip:**
    - เปรียบเทียบสัญญาณสดหรือข้อมูลย้อนหลังของ **SIM 1 (Primary)** vs **SIM 2 (Benchmark)**:
      - Operator, RAT / Band (`5G SA` / `NSA` / `LTE`), PCI / NCI / Cell ID
      - เกจ RSRP และ SINR พร้อมหลอดแสดงผลตามระดับสี
      - คำนวณ **RSRP Advantage (`Δ RSRP`)** แบบ Real-Time
+   - แถบ **Active QoS** แสดงผลสดและย้อนหลัง: DL Mbps, UL Mbps, Ping ms และ Jitter / Packet Loss พร้อมสีตามเกณฑ์คุณภาพ
 5. **Live RF Anomaly Feed & Fleet Controls:**
    - ตรวจจับจุดอับสัญญาณ (`COVERAGE_HOLE`: `RSRP < -110 dBm`) และพื้นที่สัญญาณรบกวน (`INTERFERENCE`: `RSRP >= -95 dBm` แต่ `SINR < 0 dB`) คลิกที่รายการเพื่อบินไปยังพิกัดบนแผนที่ได้ทันที
    - ปุ่มควบคุมบนแผนที่: **FIT ALL** (จัดกรอบแผนที่ให้เห็นทั้ง fleet/เส้นทาง), **CLEAR TRAILS** และ **PURGE OFFLINE** (มีหน้าต่างยืนยันก่อนลบรถที่ขาด heartbeat เกิน 2 นาทีออกจาก `/fleet/vehicles` โดยไม่กระทบข้อมูล historical sessions)
@@ -47,7 +48,7 @@ Web Console สำหรับศูนย์ปฏิบัติการโ�
 8. **Read-Only Archive Backup Export (`backup-export.js`):**
    - ปุ่ม **DOWNLOAD BACKUP** แบบ Split/Dropdown บนแถบเครื่องมือแผนที่ (และปุ่มดาวน์โหลดด่วนข้างปุ่ม Refresh ในแผง `SESSION ARCHIVE`) สำหรับสำรองข้อมูลเซสชันจาก Firebase RTDB แบบอ่านอย่างเดียว (`GET` เท่านั้น ไม่มีผลกระทบต่อข้อมูลหรือปุ่ม `PURGE OFFLINE`)
    - เลือกขอบเขตได้ 3 แบบ: **All** (ทุกเซสชันในคลัง), **Filtered** (ตามตัวกรองรถ / คำค้นหา / การเรียงลำดับปัจจุบัน) หรือ **Selected** (เฉพาะเซสชันที่เลือกในโหมด Playback)
-   - รองรับ 2 รูปแบบไฟล์ (`drive-test-backup_YYYY-MM-DD_HH-mm.json` และ `.csv`): **Full JSON Backup** (metadata ครบ + ทุก sample point Dual-SIM / GPS / PCI / NCI / RSRP / SINR) และ **Spreadsheet CSV** (UTF-8 BOM พร้อมเปิดใน Excel) พร้อมแบ่งหน้า pagination สำหรับเซสชันขนาดใหญ่โดยไม่ค้าง UI, แถบความคืบหน้าพร้อมปุ่ม Cancel และแจ้งเตือน Toast สถานะสำเร็จ/ผิดพลาด
+   - รองรับ 4 รูปแบบไฟล์: **Full JSON Backup**, **Spreadsheet CSV** (UTF-8 BOM รวมคอลัมน์ `pingMs/jitterMs/lossPct/dlMbps/ulMbps`), **Google Earth KMZ 7 โหมดสี** (`RSRP`, `RSRQ`, `SINR`, `5G/LTE`, `SPEED`, `DL MBPS`, `PING`) และ **A4 Vector Site Acceptance PDF Report** (รวมตาราง Active QoS Performance) พร้อมแบ่งหน้า pagination สำหรับเซสชันขนาดใหญ่โดยไม่ค้าง UI, แถบความคืบหน้าพร้อมปุ่ม Cancel และแจ้งเตือน Toast สถานะสำเร็จ/ผิดพลาด
 
 ---
 
@@ -100,7 +101,7 @@ npx wrangler deploy
 
 ---
 
-## วิธีเชื่อมต่อกับแอป Android (`Drive Test LTE/5G v1.17.0`)
+## วิธีเชื่อมต่อกับแอป Android (`Drive Test LTE/5G v1.18.0`)
 
 1. เปิดแอป **Drive Test LTE/5G** บนมือถือ (ตั้งค่า Firebase RTDB และการสตรีม Telemetry ไว้พร้อมใช้งาน)
 2. ระบบจะจอง **Vehicle ID** ที่ไม่ซ้ำกันอัตโนมัติผ่าน `/fleet/vehicleClaims` (สามารถแก้ไขชื่อ/รหัสรถได้ในแท็บ **Settings**)

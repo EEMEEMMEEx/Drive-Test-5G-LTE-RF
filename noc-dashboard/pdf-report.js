@@ -1,5 +1,5 @@
 /**
- * Browser-side A4 Vector Site Acceptance PDF / Print Report Generator (v1.19.0)
+ * Browser-side A4 Vector Site Acceptance PDF / Print Report Generator (v1.20.0)
  * Pure JS (UMD: window.NOCPdfReport + CommonJS for Node tests), zero external dependencies.
  * Parity with Android PdfReportExporter.kt & KmlExporter.kt:
  * - 5-tier RSRP distribution (% SIM 1 vs SIM 2 + Delta)
@@ -155,6 +155,8 @@
       ? detectWeakAndHandovers(allSamples, 'sim2Rsrp', 'sim2Pci')
       : { weakZones: 0, worstWeak: null, handovers: 0 };
 
+    const qosStats = computeQosStats(allSamples);
+
     let cellSiteSummary = null;
     if (cellSites.length > 0 && cellSiteApi) {
       const linkSamples = [];
@@ -168,7 +170,7 @@
     const exportedAt = context.exportedAt instanceof Date ? context.exportedAt : new Date();
     return {
       title: context.title || 'RF Field Suite — Site Acceptance & Audit Report',
-      consoleVersion: context.consoleVersion || '1.19.0',
+      consoleVersion: context.consoleVersion || '1.20.0',
       generatedAt: exportedAt.toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
       sessionCount: sessions.length,
       sessionNames: sessions.map((s) => s.metadata?.sessionName || s.metadata?.sessionId || 'Session'),
@@ -188,11 +190,70 @@
       tierStats,
       sim1Events,
       sim2Events,
+      qosStats,
       cellSiteCount: cellSites.length,
       cellSiteSummary,
       routePoints: allSamples.length > 800
         ? allSamples.filter((_, idx) => idx % Math.ceil(allSamples.length / 800) === 0)
         : allSamples
+    };
+  }
+
+  function computeQosStats(samples) {
+    const seenPing = new Set();
+    const seenTp = new Set();
+    const pings = [];
+    const jitters = [];
+    const losses = [];
+    const dls = [];
+    const uls = [];
+
+    for (const p of samples) {
+      const pKey = p.qosAt ?? p.ts;
+      if (!seenPing.has(pKey)) {
+        let added = false;
+        if (p.pingMs != null && Number.isFinite(Number(p.pingMs))) {
+          pings.push(Number(p.pingMs));
+          added = true;
+        }
+        if (p.jitterMs != null && Number.isFinite(Number(p.jitterMs))) {
+          jitters.push(Number(p.jitterMs));
+          added = true;
+        }
+        if (p.lossPct != null && Number.isFinite(Number(p.lossPct))) {
+          losses.push(Number(p.lossPct));
+          added = true;
+        }
+        if (added) seenPing.add(pKey);
+      }
+
+      const tpKey = p.qosTpAt ?? pKey;
+      const hasDl = p.dlMbps != null && Number.isFinite(Number(p.dlMbps));
+      const hasUl = p.ulMbps != null && Number.isFinite(Number(p.ulMbps));
+      if ((hasDl || hasUl) && !seenTp.has(tpKey)) {
+        seenTp.add(tpKey);
+        if (hasDl) dls.push(Number(p.dlMbps));
+        if (hasUl) uls.push(Number(p.ulMbps));
+      }
+    }
+
+    if (pings.length === 0 && dls.length === 0 && uls.length === 0) return null;
+
+    const sortedPings = [...pings].sort((a, b) => a - b);
+    const p95PingMs = sortedPings.length ? percentile(sortedPings, 95) : null;
+    const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+
+    return {
+      probeCount: pings.length,
+      throughputCount: Math.max(dls.length, uls.length),
+      avgPingMs: avg(pings),
+      p95PingMs,
+      avgJitterMs: avg(jitters),
+      avgLossPct: avg(losses),
+      avgDlMbps: avg(dls),
+      peakDlMbps: dls.length ? Math.max(...dls) : null,
+      avgUlMbps: avg(uls),
+      peakUlMbps: uls.length ? Math.max(...uls) : null
     };
   }
 
@@ -385,8 +446,17 @@
     <div class="event-card card-sky" style="margin-top:0"><div class="event-title">PCI HANDOVER EVENTS (SERVING CELL TRANSITIONS)</div><div class="event-val">${escapeHtml(hoText)}</div></div>
   </div>
   ${cellSummaryHtml}
+  ${model.qosStats ? `
+  <h2>3. Active QoS &amp; Throughput Performance</h2>
+  <table>
+    <tr><th>Active QoS Metric</th><th class="num">Average</th><th class="num">Peak / P95</th><th class="num">Samples</th></tr>
+    <tr><td>Downlink Throughput (DL)</td><td class="num">${model.qosStats.avgDlMbps != null ? `${model.qosStats.avgDlMbps.toFixed(1)} Mbps` : 'N/A'}</td><td class="num">${model.qosStats.peakDlMbps != null ? `Peak ${model.qosStats.peakDlMbps.toFixed(1)} Mbps` : 'N/A'}</td><td class="num">${model.qosStats.throughputCount} bursts</td></tr>
+    <tr><td>Uplink Throughput (UL)</td><td class="num">${model.qosStats.avgUlMbps != null ? `${model.qosStats.avgUlMbps.toFixed(1)} Mbps` : 'N/A'}</td><td class="num">${model.qosStats.peakUlMbps != null ? `Peak ${model.qosStats.peakUlMbps.toFixed(1)} Mbps` : 'N/A'}</td><td class="num">${model.qosStats.throughputCount} bursts</td></tr>
+    <tr><td>Ping Latency (RTT)</td><td class="num">${model.qosStats.avgPingMs != null ? `${model.qosStats.avgPingMs.toFixed(1)} ms` : 'N/A'}</td><td class="num">${model.qosStats.p95PingMs != null ? `P95 ${model.qosStats.p95PingMs.toFixed(1)} ms` : 'N/A'}</td><td class="num">${model.qosStats.probeCount} probes</td></tr>
+    <tr><td>Jitter / Packet Loss</td><td class="num">${model.qosStats.avgJitterMs != null ? `${model.qosStats.avgJitterMs.toFixed(1)} ms` : 'N/A'}</td><td class="num">${model.qosStats.avgLossPct != null ? `Loss ${model.qosStats.avgLossPct.toFixed(1)}%` : 'N/A'}</td><td class="num">${model.qosStats.probeCount} probes</td></tr>
+  </table>` : ''}
 
-  <h2>3. Route Trajectory Snapshot (Vector GPS Plot)</h2>
+  <h2>${model.qosStats ? '4' : '3'}. Route Trajectory Snapshot (Vector GPS Plot)</h2>
   ${buildRouteSvg(model.routePoints)}
 
   <div class="footer">

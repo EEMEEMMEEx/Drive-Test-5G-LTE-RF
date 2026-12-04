@@ -40,7 +40,7 @@ func TestHandlerServesStaticAndBlocksSensitiveFiles(t *testing.T) {
 		{"env_js", http.MethodGet, "/env.js", http.StatusOK, "window.ENV"},
 		{"pwa_js", http.MethodGet, "/pwa.js", http.StatusOK, "NOCPwa"},
 		{"manifest", http.MethodGet, "/manifest.webmanifest", http.StatusOK, "window-controls-overlay"},
-		{"sw_js", http.MethodGet, "/sw.js", http.StatusOK, "noc-shell-v1.19.0"},
+		{"sw_js", http.MethodGet, "/sw.js", http.StatusOK, "noc-shell-v1.20.0"},
 		{"offline_html", http.MethodGet, "/offline.html", http.StatusOK, "NOC Dashboard Offline"},
 		{"icon_192", http.MethodGet, "/icons/icon-192.png", http.StatusOK, ""},
 		{"block_dotenv", http.MethodGet, "/.env", http.StatusNotFound, ""},

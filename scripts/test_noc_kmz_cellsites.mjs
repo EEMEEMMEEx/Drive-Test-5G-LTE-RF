@@ -171,3 +171,81 @@ assert.equal(restored.sites.length, 1);
 assert.equal(restored.sites[0].siteName, 'NK_EAST_01');
 
 console.log('NOC_V1_19_ALL_TESTS_PASS');
+
+// 6. Test v1.20.0 Active QoS parity (CSV, 7-mode KMZ throughput/latency, PDF QoS scorecard)
+const qosSamples = new Map([
+  [
+    'sess_qos',
+    [
+      {
+        ts: 1700000000000, lat: 17.8000, lon: 102.7650, alt: 185,
+        rsrp: -82, sinr: 18.0, pci: 101, rat: 'NR_SA', operator: 'AIS',
+        pingMs: 18.5, jitterMs: 2.0, lossPct: 0.0, dlMbps: 112.4, ulMbps: 34.5,
+        qosAt: 1700000000000, qosTpAt: 1700000000000
+      },
+      {
+        ts: 1700000001000, lat: 17.8005, lon: 102.7660, alt: 185,
+        rsrp: -88, sinr: 14.0, pci: 101, rat: 'NR_SA', operator: 'AIS',
+        pingMs: 18.5, jitterMs: 2.0, lossPct: 0.0, dlMbps: 112.4, ulMbps: 34.5,
+        qosAt: 1700000000000, qosTpAt: 1700000000000 // carried forward — must deduplicate
+      },
+      {
+        ts: 1700000010000, lat: 17.8010, lon: 102.7670, alt: 186,
+        rsrp: -102, sinr: 6.0, pci: 102, rat: 'LTE', operator: 'AIS',
+        pingMs: 65.5, jitterMs: 8.0, lossPct: 10.0, dlMbps: 24.0, ulMbps: 8.5,
+        qosAt: 1700000010000, qosTpAt: 1700000010000
+      }
+    ]
+  ]
+]);
+
+const csvRes = await backupApi.runBackupExport({
+  format: 'csv',
+  sessions: [{ sessionId: 'sess_qos', sessionName: 'QoS_Route', vehicleId: 'DT-01', sampleCount: 3 }],
+  localSamplesBySessionId: qosSamples,
+  triggerDownload: false
+});
+const csvBody = csvRes.parts.join('');
+assert.ok(csvBody.includes('pingMs,jitterMs,lossPct,dlMbps,ulMbps'));
+assert.ok(csvBody.includes('18.5,2,0,112.4,34.5'));
+
+const tpKmz = await backupApi.runBackupExport({
+  format: 'kmz',
+  colorMode: 'throughput',
+  sessions: [{ sessionId: 'sess_qos', sessionName: 'QoS_Route', vehicleId: 'DT-01', sampleCount: 3 }],
+  localSamplesBySessionId: qosSamples,
+  kmzApi,
+  triggerDownload: false
+});
+assert.ok(tpKmz.filename.endsWith('_throughput.kmz'));
+const tpKml = new TextDecoder().decode(unzipBytes(tpKmz.parts[0]).get('doc.kml'));
+assert.ok(tpKml.includes('DL THROUGHPUT (Mbps)'));
+assert.ok(tpKml.includes('QoS_DL_Mbps'));
+
+const latKmz = await backupApi.runBackupExport({
+  format: 'kmz',
+  colorMode: 'latency',
+  sessions: [{ sessionId: 'sess_qos', sessionName: 'QoS_Route', vehicleId: 'DT-01', sampleCount: 3 }],
+  localSamplesBySessionId: qosSamples,
+  kmzApi,
+  triggerDownload: false
+});
+assert.ok(latKmz.filename.endsWith('_latency.kmz'));
+const latKml = new TextDecoder().decode(unzipBytes(latKmz.parts[0]).get('doc.kml'));
+assert.ok(latKml.includes('PING LATENCY (ms)'));
+assert.ok(latKml.includes('QoS_Ping_ms'));
+
+const qosPdf = await backupApi.runBackupExport({
+  format: 'pdf',
+  sessions: [{ sessionId: 'sess_qos', sessionName: 'QoS_Route', vehicleId: 'DT-01', sampleCount: 3 }],
+  localSamplesBySessionId: qosSamples,
+  pdfApi,
+  triggerDownload: false
+});
+assert.equal(qosPdf.reportModel.qosStats.probeCount, 2);
+assert.equal(qosPdf.reportModel.qosStats.throughputCount, 2);
+assert.equal(Math.round(qosPdf.reportModel.qosStats.avgPingMs * 10) / 10, 42.0);
+assert.equal(Math.round(qosPdf.reportModel.qosStats.avgDlMbps * 10) / 10, 68.2);
+assert.ok(qosPdf.parts[0].includes('Active QoS &amp; Throughput Performance'));
+
+console.log('NOC_V1_20_ACTIVE_QOS_TESTS_PASS');

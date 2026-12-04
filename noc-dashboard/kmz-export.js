@@ -82,6 +82,30 @@
         { key: 4, label: '60 to 80 km/h (Arterial)', hex: '#fb923c', kml: 'ff3c92fb', rgba: [251, 146, 60, 255] },
         { key: 5, label: '≥ 80 km/h (Highway)', hex: '#ef4444', kml: 'ff4444ef', rgba: [239, 68, 68, 255] }
       ]
+    },
+    throughput: {
+      id: 'throughput',
+      label: 'DL MBPS',
+      legendTitle: 'DL THROUGHPUT (Mbps)',
+      tiers: [
+        { key: 1, label: '≥ 100 Mbps (Excellent)', ...QUALITY_COLORS[1] },
+        { key: 2, label: '50 to 100 Mbps (Good)', ...QUALITY_COLORS[2] },
+        { key: 3, label: '20 to 50 Mbps (Fair)', ...QUALITY_COLORS[3] },
+        { key: 4, label: '5 to 20 Mbps (Poor)', ...QUALITY_COLORS[4] },
+        { key: 5, label: '< 5 Mbps (Bad)', ...QUALITY_COLORS[5] }
+      ]
+    },
+    latency: {
+      id: 'latency',
+      label: 'PING',
+      legendTitle: 'PING LATENCY (ms)',
+      tiers: [
+        { key: 1, label: '≤ 20 ms (Excellent)', ...QUALITY_COLORS[1] },
+        { key: 2, label: '20 to 40 ms (Good)', ...QUALITY_COLORS[2] },
+        { key: 3, label: '40 to 80 ms (Fair)', ...QUALITY_COLORS[3] },
+        { key: 4, label: '80 to 150 ms (Poor)', ...QUALITY_COLORS[4] },
+        { key: 5, label: '> 150 ms (Bad)', ...QUALITY_COLORS[5] }
+      ]
     }
   };
 
@@ -119,6 +143,18 @@
       const v = Number(sample.speedKmh);
       if (!Number.isFinite(v)) return 1;
       return v < 20 ? 1 : v < 40 ? 2 : v < 60 ? 3 : v < 80 ? 4 : 5;
+    }
+    if (m === 'throughput') {
+      const v = sample.dlMbps;
+      if (v == null || !Number.isFinite(Number(v))) return null;
+      const n = Number(v);
+      return n >= 100 ? 1 : n >= 50 ? 2 : n >= 20 ? 3 : n >= 5 ? 4 : 5;
+    }
+    if (m === 'latency') {
+      const v = sample.pingMs;
+      if (v == null || !Number.isFinite(Number(v))) return null;
+      const n = Number(v);
+      return n <= 20 ? 1 : n <= 40 ? 2 : n <= 80 ? 3 : n <= 150 ? 4 : 5;
     }
     const v = sample[isS2 ? 'sim2Rsrp' : 'rsrp'];
     if (v == null || !Number.isFinite(Number(v))) return null;
@@ -660,6 +696,22 @@
       const utc = formatUtcIso(p.ts);
       const local = formatLocalBangkok(p.ts);
 
+      const qosParts = [];
+      if (p.dlMbps != null && Number.isFinite(Number(p.dlMbps))) qosParts.push(`DL ${Number(p.dlMbps).toFixed(1)} Mbps`);
+      if (p.ulMbps != null && Number.isFinite(Number(p.ulMbps))) qosParts.push(`UL ${Number(p.ulMbps).toFixed(1)} Mbps`);
+      if (p.pingMs != null && Number.isFinite(Number(p.pingMs))) qosParts.push(`Ping ${Number(p.pingMs).toFixed(1)} ms`);
+      if (p.jitterMs != null && Number.isFinite(Number(p.jitterMs))) qosParts.push(`Jitter ${Number(p.jitterMs).toFixed(1)} ms`);
+      if (p.lossPct != null && Number.isFinite(Number(p.lossPct))) qosParts.push(`Loss ${Number(p.lossPct).toFixed(1)}%`);
+      const qosRowHtml = qosParts.length > 0
+        ? `<tr bgcolor="#ecfeff"><td><b>Active QoS</b></td><td>${escapeXml(qosParts.join(' · '))}</td></tr>`
+        : '';
+      const qosDataXml =
+        (p.dlMbps != null ? `<Data name="QoS_DL_Mbps"><value>${Number(p.dlMbps)}</value></Data>` : '') +
+        (p.ulMbps != null ? `<Data name="QoS_UL_Mbps"><value>${Number(p.ulMbps)}</value></Data>` : '') +
+        (p.pingMs != null ? `<Data name="QoS_Ping_ms"><value>${Number(p.pingMs)}</value></Data>` : '') +
+        (p.jitterMs != null ? `<Data name="QoS_Jitter_ms"><value>${Number(p.jitterMs)}</value></Data>` : '') +
+        (p.lossPct != null ? `<Data name="QoS_Loss_pct"><value>${Number(p.lossPct)}</value></Data>` : '');
+
       parts.push(
         `<Placemark><name>SIM ${simIndex} · ${rat} PCI:${pci} (${rsrp}dBm)</name>` +
         `<styleUrl>#${pointPrefix}${styleKey}</styleUrl>` +
@@ -671,11 +723,12 @@
         `<tr><td><b>RSRQ / SINR</b></td><td>${rsrq} dB / ${sinr} dB</td></tr>` +
         `<tr><td><b>Band / ARFCN</b></td><td>${band} / ${arfcn}</td></tr>` +
         `<tr><td><b>PCI / Speed</b></td><td>${pci} / ${spd} km/h</td></tr>` +
+        qosRowHtml +
         `</table></div>]]></description>` +
         `<TimeStamp><when>${utc}</when></TimeStamp>` +
         `<Point><coordinates>${p.lon},${p.lat},${alt}</coordinates></Point>` +
         `<ExtendedData><Data name="SIM_Slot"><value>SIM ${simIndex}</value></Data>` +
-        `<Data name="RSRP_dBm"><value>${rsrp}</value></Data><Data name="PCI"><value>${pci}</value></Data></ExtendedData></Placemark>\n`
+        `<Data name="RSRP_dBm"><value>${rsrp}</value></Data><Data name="PCI"><value>${pci}</value></Data>${qosDataXml}</ExtendedData></Placemark>\n`
       );
     }
     parts.push('        </Folder>\n');
@@ -782,7 +835,7 @@
       '<kml xmlns="http://www.opengis.net/kml/2.2">\n' +
       '<Document>\n' +
       `  <name>${escapeXml(context.docName || `Drive Test NOC Export (${modeSpec.label})`)}</name>\n` +
-      `  <description>${escapeXml(`${collection.totalSamples || 0} samples across ${sessions.length} session(s) · Mode: ${modeSpec.legendTitle} · NOC v${context.consoleVersion || '1.19.0'}`)}</description>\n`
+      `  <description>${escapeXml(`${collection.totalSamples || 0} samples across ${sessions.length} session(s) · Mode: ${modeSpec.legendTitle} · NOC v${context.consoleVersion || '1.20.0'}`)}</description>\n`
     );
 
     for (const tier of modeSpec.tiers) {

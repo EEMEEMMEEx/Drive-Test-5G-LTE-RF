@@ -1,15 +1,15 @@
 /**
- * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.19.0
+ * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.20.0
  * Features:
- * 1. 100% Real-Time Live Fleet Telemetry & Multi-SIM RF Inspector
+ * 1. 100% Real-Time Live Fleet Telemetry & Multi-SIM RF Inspector + Active QoS
  * 2. Historical Session Playback with Timeline Scrubber & Marker Animation
  * 3. Multi-Vehicle Coverage Heatmap (IDW Spatial Interpolation - RSRP & SINR)
  * 4. PWA 2.0 (Offline Shell & Snapshots, WCO, Wake Lock, Badging, File Handlers)
- * 5. Read-Only Archive Backup Export (JSON, CSV, 5-Mode Browser KMZ & A4 Vector PDF Report)
+ * 5. Read-Only Archive Backup Export (JSON, CSV, 7-Mode Browser KMZ & A4 Vector PDF Report)
  * 6. Shared Cell Site / Sector Overlay (Firebase RTDB Sync + Overshooting & Swap Diagnostics)
  */
 
-const NOC_VERSION = '1.19.0';
+const NOC_VERSION = '1.20.0';
 
 // ---------------------------------------------------------------------------
 // Color Palettes & Thresholds
@@ -942,6 +942,60 @@ function renderInspector(d) {
     if (deltaBox) deltaBox.className = 'delta-box delta-box--neutral';
   }
 
+  // Active QoS / Throughput Strip
+  const qosStrip = document.getElementById('qos-strip');
+  const qosStatusEl = document.getElementById('qos-strip-status');
+  const qosDlEl = document.getElementById('qos-dl');
+  const qosUlEl = document.getElementById('qos-ul');
+  const qosPingEl = document.getElementById('qos-ping');
+  const qosJitLossEl = document.getElementById('qos-jitter-loss');
+  if (qosStrip && qosDlEl && qosUlEl && qosPingEl && qosJitLossEl) {
+    const dl = d.dlMbps ?? d.downloadMbps ?? d.qos?.downloadMbps;
+    const ul = d.ulMbps ?? d.uploadMbps ?? d.qos?.uploadMbps;
+    const ping = d.pingMs ?? d.qos?.pingMs;
+    const jit = d.jitterMs ?? d.qos?.jitterMs;
+    const loss = d.lossPct ?? d.packetLossPct ?? d.qos?.packetLossPct;
+    const hasQos = [dl, ul, ping, jit, loss].some((v) => v !== undefined && v !== null && !Number.isNaN(Number(v)));
+
+    if (hasQos) {
+      qosStrip.classList.remove('qos-strip--inactive');
+      if (qosStatusEl) qosStatusEl.textContent = state.mode === 'PLAYBACK' ? 'RECORDED' : 'LIVE';
+      if (dl !== undefined && dl !== null && !Number.isNaN(Number(dl))) {
+        const dlNum = Number(dl);
+        qosDlEl.textContent = `${dlNum.toFixed(1)} Mbps`;
+        qosDlEl.style.color = dlNum >= 100 ? '#10b981' : dlNum >= 50 ? '#22c55e' : dlNum >= 20 ? '#eab308' : dlNum >= 5 ? '#f97316' : '#ef4444';
+      } else {
+        qosDlEl.textContent = '—';
+        qosDlEl.style.color = '';
+      }
+      if (ul !== undefined && ul !== null && !Number.isNaN(Number(ul))) {
+        qosUlEl.textContent = `${Number(ul).toFixed(1)} Mbps`;
+        qosUlEl.style.color = '#38bdf8';
+      } else {
+        qosUlEl.textContent = '—';
+        qosUlEl.style.color = '';
+      }
+      if (ping !== undefined && ping !== null && !Number.isNaN(Number(ping))) {
+        const pNum = Number(ping);
+        qosPingEl.textContent = `${pNum.toFixed(1)} ms`;
+        qosPingEl.style.color = pNum <= 20 ? '#10b981' : pNum <= 40 ? '#22c55e' : pNum <= 80 ? '#eab308' : pNum <= 150 ? '#f97316' : '#ef4444';
+      } else {
+        qosPingEl.textContent = '—';
+        qosPingEl.style.color = '';
+      }
+      const jitStr = jit !== undefined && jit !== null && !Number.isNaN(Number(jit)) ? `${Number(jit).toFixed(1)}ms` : '—';
+      const lossStr = loss !== undefined && loss !== null && !Number.isNaN(Number(loss)) ? `${Number(loss).toFixed(0)}%` : '—';
+      qosJitLossEl.textContent = `${jitStr} / ${lossStr}`;
+    } else {
+      qosStrip.classList.add('qos-strip--inactive');
+      if (qosStatusEl) qosStatusEl.textContent = 'IDLE';
+      qosDlEl.textContent = '—'; qosDlEl.style.color = '';
+      qosUlEl.textContent = '—'; qosUlEl.style.color = '';
+      qosPingEl.textContent = '—'; qosPingEl.style.color = '';
+      qosJitLossEl.textContent = '—';
+    }
+  }
+
   // Update Mobile Floating Bottom Drawer
   const mobDrawer = document.getElementById('mobile-bottom-drawer');
   if (mobDrawer) {
@@ -1012,6 +1066,18 @@ function resetInspector() {
   deltaEl.textContent = '—';
   deltaEl.title = 'No active benchmark comparison';
   deltaEl.className = 'delta-value text-slate';
+
+  const qosStrip = document.getElementById('qos-strip');
+  if (qosStrip) qosStrip.classList.add('qos-strip--inactive');
+  const qosStatusEl = document.getElementById('qos-strip-status');
+  if (qosStatusEl) qosStatusEl.textContent = 'IDLE';
+  ['qos-dl', 'qos-ul', 'qos-ping', 'qos-jitter-loss'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.textContent = '—';
+      el.style.color = '';
+    }
+  });
 
   const mobDrawer = document.getElementById('mobile-bottom-drawer');
   if (mobDrawer && state.vehicles.size === 0 && state.mode === 'LIVE') {
@@ -1587,7 +1653,12 @@ function renderPlaybackStep(index) {
     sim2Pci: pt.sim2Pci,
     sim2Rat: pt.sim2Rat,
     sim2Band: pt.sim2Band,
-    sim2Operator: pt.sim2Operator
+    sim2Operator: pt.sim2Operator,
+    pingMs: pt.pingMs ?? pt.qos?.pingMs,
+    jitterMs: pt.jitterMs ?? pt.qos?.jitterMs,
+    lossPct: pt.lossPct ?? pt.packetLossPct ?? pt.qos?.packetLossPct,
+    dlMbps: pt.dlMbps ?? pt.downloadMbps ?? pt.qos?.downloadMbps,
+    ulMbps: pt.ulMbps ?? pt.uploadMbps ?? pt.qos?.uploadMbps
   };
   renderInspector(inspectorPayload);
 }

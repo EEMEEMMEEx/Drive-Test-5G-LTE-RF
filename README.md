@@ -1,6 +1,6 @@
 # Drive Test LTE / 5G — RF Field Suite & Live Fleet NOC
 
-ชุดเครื่องมือทดสอบสัญญาณโครงข่ายมือถือ **5G NR (SA/NSA) / LTE** แบบครบวงจร ประกอบด้วยแอป Android Native (`v1.17.0`), ศูนย์ควบคุม **Live Fleet NOC Dashboard** (`v1.19.0`), **Cloudflare Worker** สำหรับอัปโหลดไฟล์ขึ้น Google Drive ฝั่ง server และ **Firebase Realtime Database** สำหรับซิงก์ข้อมูล Telemetry แบบ Real-Time
+ชุดเครื่องมือทดสอบสัญญาณโครงข่ายมือถือ **5G NR (SA/NSA) / LTE** แบบครบวงจร ประกอบด้วยแอป Android Native (`v1.18.0`), ศูนย์ควบคุม **Live Fleet NOC Dashboard** (`v1.20.0`), **Cloudflare Worker** สำหรับอัปโหลดไฟล์ขึ้น Google Drive และจุดทดสอบ Active QoS ฝั่ง server และ **Firebase Realtime Database** สำหรับซิงก์ข้อมูล Telemetry แบบ Real-Time
 
 - **Repository:** [https://github.com/EEMEEMMEEx/Drive-Test-5G-LTE-RF](https://github.com/EEMEEMMEEx/Drive-Test-5G-LTE-RF)
 - **GitHub Pages Landing Page:** [https://EEMEEMMEEx.github.io/Drive-Test-5G-LTE-RF/](https://EEMEEMMEEx.github.io/Drive-Test-5G-LTE-RF/)
@@ -12,9 +12,10 @@
 
 | Path | รายละเอียด |
 | --- | --- |
-| `android-native/` | แอป Android Native (Kotlin + Jetpack Compose, `com.drivetest.lte5g`, `v1.17.0` / `versionCode 66`) |
-| `noc-dashboard/` | Live Fleet NOC Console (`v1.19.0`) — PWA 2.0, Leaflet GIS, Historical Playback, IDW RF Heatmap, Shared Cell Site Sync, Read-Only Archive Export (JSON/CSV/5-Mode KMZ/PDF) และ Go local dev server |
-| `worker/` | Cloudflare Worker (`drive-upload.js`) สำหรับ proxy `POST /api/drive-upload` และเสิร์ฟไฟล์ static + PWA headers ของ NOC |
+| `android-native/` | แอป Android Native (Kotlin + Jetpack Compose, `com.drivetest.lte5g`, `v1.18.0` / `versionCode 67`) |
+| `noc-dashboard/` | Live Fleet NOC Console (`v1.20.0`) — PWA 2.0, Leaflet GIS, Historical Playback, IDW RF Heatmap, Shared Cell Site Sync, Active QoS Inspector, Read-Only Archive Export (JSON/CSV/7-Mode KMZ/PDF) และ Go local dev server |
+| `worker/` | Cloudflare Worker (`drive-upload.js`) สำหรับ proxy `POST /api/drive-upload`, Active QoS endpoints (`/api/qos/ping`, `/api/qos/download`, `/api/qos/upload`) และเสิร์ฟไฟล์ static + PWA headers ของ NOC |
+| `.github/workflows/` | GitHub Actions CI (`ci.yml`) และ Signed Release APK + SHA-256 publisher (`release-apk.yml`) |
 | `firebase/` | กฎความปลอดภัยและ index ของ Firebase Realtime Database (`database.rules.json`) |
 | `docs/` | GitHub Pages (`index.html`), รายงานวิเคราะห์ และ Runbook ด้าน Release / Security |
 | `scripts/` | สคริปต์เสริม (`convert_backup.py`, `repair_kmz.py`, `kml_legend.py`, `convert_trails.py`, `extract_apk_details.py`, `generate-pwa-icons.mjs`, `generate-noc-pwa-assets.mjs`) |
@@ -24,13 +25,14 @@
 
 ## Key Features
 
-### 1. Android Native App (`android-native/` · `v1.17.0`)
+### 1. Android Native App (`android-native/` · `v1.18.0`)
 
-- **Live Dual-SIM RF Dashboard (`DashboardScreen`):**
+- **Live Dual-SIM RF Dashboard & Active QoS (`DashboardScreen`):**
   - ตรวจจับและแสดงผลค่าสัญญาณสด **5G NR (SA / NSA) + LTE** รองรับ Dual-SIM (`SIM 1 Primary` และ `SIM 2 Benchmark`), RSRP / RSRQ / SINR / PCI / NCI / Band / EARFCN พร้อมกราฟแนวโน้ม RSRP แบบ Dual-SIM
+  - **Active QoS / Throughput Test (`ActiveQosEngine`):** ทดสอบ Ping RTT / Jitter / Packet Loss และ DL/UL Throughput แบบอัตโนมัติ (3 โหมด: `Off` / `Ping Only` / `Ping + Throughput`) หรือกด **Run Now** พร้อม **Session Data Cap** (ค่าเริ่มต้น 100 MB) ที่สลับกลับเป็น Ping-Only อัตโนมัติเมื่อครบโควตา
   - แถบสถานะ RSRP สดพร้อมการตรวจสอบช่วงค่าตามมาตรฐาน 3GPP และเครื่องมือ **RAT Lock** (`RatLockManager`)
 - **Interactive Route Map (`DriveTestMapScreen`):**
-  - แผนที่ **Google Maps SDK** (`maps-compose`) รองรับ **5 Color Modes**, เลเยอร์เส้นทาง Dual-SIM แยกอิสระ, หมุด `START` / `END` และแถบสถิติเส้นทางสด
+  - แผนที่ **Google Maps SDK** (`maps-compose`) รองรับ **7 Color Modes** (`RSRP`, `RSRQ`, `SINR`, `TECH`, `SPEED`, `DL MBPS`, `PING`), เลเยอร์เส้นทาง Dual-SIM แยกอิสระ, หมุด `START` / `END` และแถบสถิติเส้นทางสด
 - **Crash-Safe Recording & Background Telemetry (`DriveTestForegroundService`):**
   - บันทึกข้อมูลแบบ NDJSON ที่ทนต่อการปิดแอป/crash, ใช้ `WakeLock`, กู้คืนด้วย `START_STICKY`, โหลดตัวอย่างแบบ lazy-load, ตัวกรองพิกัด GPS ค้าง (`stale GPS guard`), แจ้งเตือนสถานะแบบ 2 ภาษา (EN/TH) และกู้คืนคิวอัปโหลดเมื่อกลับมาออนไลน์
 - **Sessions & Multi-Format GIS / Report Export (`SessionsScreen`):**
@@ -44,13 +46,13 @@
   - **Sideload build:** ตรวจสอบและติดตั้งอัปเดตจาก GitHub Releases ผ่าน Android `PackageInstaller` พร้อมตรวจสอบ **SHA-256** ก่อนติดตั้ง (ซ่อน UI ของ Play Store อัตโนมัติ)
   - **Google Play build:** รองรับ Google Play In-App Updates (`app-update-ktx`)
 
-### 2. Live Fleet NOC Dashboard (`noc-dashboard/` · `v1.19.0`)
+### 2. Live Fleet NOC Dashboard (`noc-dashboard/` · `v1.20.0`)
 
 - **PWA 2.0 Ready:** ติดตั้งเป็นแอปเดสก์ท็อป/มือถือได้ (Richer Install UI, Window Controls Overlay, Safe-Area Insets), ทำงานออฟไลน์ด้วย Service Worker (`sw.js` + Map Tile & Firebase Snapshot Cache), Screen Wake Lock (`AWAKE`), App Badging แสดงจำนวน RF Anomalies, App Shortcuts, Launch Queue และเปิดไฟล์ `.json` เข้าโหมด Playback ได้โดยตรง
 
 - แผนที่ Dark NOC (OpenStreetMap + Leaflet 1.9.4) แสดงตำแหน่งรถที่กำลังบันทึกสดทุกคันพร้อมทิศทางหัวรถและเส้นทางสีตามเกณฑ์ RSRP 5 ระดับ
 - **Historical Session Playback:** ค้นหา กรองตามรถ เรียงลำดับ และเล่นเส้นทางย้อนหลังด้วย Timeline Scrubber (`1x` / `2x` / `5x`) พร้อมคีย์ลัด
-- **Read-Only Archive Backup Export:** สำรองข้อมูลเซสชันจาก Firebase RTDB แบบอ่านอย่างเดียวเป็น **Full JSON** หรือ **Spreadsheet CSV** (`drive-test-backup_YYYY-MM-DD_HH-mm.*`) รองรับขอบเขต All / Filtered / Selected, pagination สำหรับเซสชันขนาดใหญ่, แถบความคืบหน้าพร้อมปุ่ม Cancel และ Toast แจ้งสถานะ
+- **Read-Only Archive Backup Export:** สำรองข้อมูลเซสชันจาก Firebase RTDB แบบอ่านอย่างเดียวเป็น **Full JSON**, **Spreadsheet CSV** (พร้อมคอลัมน์ Active QoS), **7-Mode KMZ** (`RSRP`, `RSRQ`, `SINR`, `5G/LTE`, `SPEED`, `DL MBPS`, `PING`) และ **A4 Vector PDF Report** (รวมตาราง Active QoS KPI) รองรับขอบเขต All / Filtered / Selected, pagination สำหรับเซสชันขนาดใหญ่, แถบความคืบหน้าพร้อมปุ่ม Cancel และ Toast แจ้งสถานะ
 - **Multi-Vehicle RF Coverage Heatmap:** เอนจิน **IDW Interpolation** บน HTML5 Canvas สลับดูได้ทั้ง **RSRP** และ **SINR** พร้อมปรับความโปร่งใส (`15%–95%`)
 - **Dual-SIM RF Inspector & Live Anomaly Feed:** เปรียบเทียบ SIM 1 vs SIM 2 พร้อมค่า `Δ RSRP` และแจ้งเตือน `COVERAGE_HOLE` / `INTERFERENCE` แบบคลิกบินไปพิกัดได้ทันที
 - รายละเอียดการใช้งานและการรันทั้งหมดดูที่ [noc-dashboard/README.md](noc-dashboard/README.md)
@@ -88,10 +90,14 @@
 
 ---
 
-## Cloud Infrastructure (Cloudflare Workers & Firebase RTDB)
+## Cloud Infrastructure & CI/CD (GitHub Actions, Cloudflare Workers & Firebase RTDB)
+
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** รันอัตโนมัติทุก push/PR ไปยัง `main` ครอบคลุม Android unit tests + `guardNoDriveToken`, Go NOC tests (`noc-dashboard`) และ Node tests (`scripts/test_noc_kmz_cellsites.mjs`, `scripts/test_worker_qos.mjs`)
+- **Signed APK Release (`.github/workflows/release-apk.yml`):** รันเมื่อ push tag `v*.*.*` หรือกด manual dispatch — ตรวจสอบ tag ให้ตรงกับ `versionName`, สร้าง Signed Release APK + ไฟล์ `.sha256` และเผยแพร่ขึ้น GitHub Releases ให้ตรงกับ `OtaUpdateManager` (ต้องตั้ง GitHub Secrets: `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`, `MAPS_API_KEY` และ optional `GEMINI_API_KEY`, `FIREBASE_DB_URL`, `FIREBASE_AUTH_TOKEN`, `CLOUD_UPLOAD_URL`)
+- **Cloudflare Worker Active QoS (`worker/drive-upload.js`):** ให้บริการ `GET/HEAD /api/qos/ping`, `GET /api/qos/download?bytes=<1024..16777216>` และ `POST /api/qos/upload` (สูงสุด 16 MB, `Cache-Control: no-store`, ตรวจ `x-app-auth` เมื่อตั้งค่า `APP_AUTH_TOKEN`)
 
 ```powershell
-# Deploy NOC Dashboard + /api/drive-upload Worker (อิง wrangler.jsonc)
+# Deploy NOC Dashboard + /api/drive-upload & /api/qos/* Worker (อิง wrangler.jsonc)
 npx wrangler dev
 npx wrangler deploy
 

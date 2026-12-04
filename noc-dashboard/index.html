@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.19.0</title>
+  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.20.0</title>
   <meta name="description" content="Real-time 5G NR / LTE Live Fleet Telemetry Console with Dual-SIM RF Inspector, Historical Session Playback, and IDW Coverage Heatmap.">
   <meta name="theme-color" content="#0b1120">
   <meta name="color-scheme" content="dark">
@@ -36,7 +36,7 @@
         <div class="radar-pulse" aria-hidden="true"></div>
         <div class="brand-text">
           <h1>DRIVE TEST LTE / 5G</h1>
-          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.19.0</span>
+          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.20.0</span>
         </div>
       </div>
 
@@ -604,6 +604,38 @@
             <span class="delta-title">RSRP ADVANTAGE</span>
             <span class="delta-value text-slate" id="delta-val" title="No active benchmark comparison">&mdash;</span>
           </div>
+
+          <!-- Active QoS / Throughput Strip -->
+          <div class="qos-strip qos-strip--inactive" id="qos-strip">
+            <div class="qos-strip-header">
+              <span class="qos-strip-title">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 14l4-4"/>
+                  <path d="M3.34 19a10 10 0 1 1 17.32 0"/>
+                </svg>
+                ACTIVE QoS
+              </span>
+              <span class="qos-strip-status" id="qos-strip-status">IDLE</span>
+            </div>
+            <div class="qos-grid">
+              <div class="qos-cell">
+                <span class="qos-cell-label">DL</span>
+                <span class="qos-cell-val" id="qos-dl">&mdash;</span>
+              </div>
+              <div class="qos-cell">
+                <span class="qos-cell-label">UL</span>
+                <span class="qos-cell-val" id="qos-ul">&mdash;</span>
+              </div>
+              <div class="qos-cell">
+                <span class="qos-cell-label">PING</span>
+                <span class="qos-cell-val" id="qos-ping">&mdash;</span>
+              </div>
+              <div class="qos-cell">
+                <span class="qos-cell-label">JIT / LOSS</span>
+                <span class="qos-cell-val" id="qos-jitter-loss">&mdash;</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Anomaly Alert Feed -->
@@ -739,6 +771,8 @@
             <button type="button" class="kmz-mode-chip" data-kmz-mode="sinr">SINR</button>
             <button type="button" class="kmz-mode-chip" data-kmz-mode="tech">5G/LTE</button>
             <button type="button" class="kmz-mode-chip" data-kmz-mode="speed">SPEED</button>
+            <button type="button" class="kmz-mode-chip" data-kmz-mode="throughput">DL MBPS</button>
+            <button type="button" class="kmz-mode-chip" data-kmz-mode="latency">PING</button>
           </div>
         </div>
 
@@ -752,7 +786,7 @@
           </div>
           <div class="backup-format-meta">
             <span class="backup-format-title">Google Earth KMZ (.kmz)</span>
-            <span class="backup-format-desc">Ground-clamped track, 5 Color Modes, % Legend, Events &amp; Cell Sites</span>
+            <span class="backup-format-desc">Ground-clamped track, 7 Color Modes, % Legend, Events &amp; Cell Sites</span>
           </div>
         </button>
 
