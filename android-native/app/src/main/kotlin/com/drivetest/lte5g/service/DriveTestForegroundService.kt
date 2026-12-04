@@ -13,18 +13,23 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.drivetest.lte5g.cloud.CloudConfigRepository
 import com.drivetest.lte5g.cloud.CloudTelemetrySyncManager
 import com.drivetest.lte5g.cloud.GoogleDriveAutoUploader
 import com.drivetest.lte5g.data.SessionDiagnostics
 import com.drivetest.lte5g.data.SessionRepository
 import com.drivetest.lte5g.location.LocationCollector
+import com.drivetest.lte5g.model.ActiveQosMode
 import com.drivetest.lte5g.model.CellMetrics
 import com.drivetest.lte5g.model.DriveTestSample
 import com.drivetest.lte5g.model.DriveTestSession
 import com.drivetest.lte5g.model.MeasurementCadence
+import com.drivetest.lte5g.model.QosMetrics
 import com.drivetest.lte5g.model.RatLockMode
 import com.drivetest.lte5g.model.RatType
 import com.drivetest.lte5g.model.SimSlotInfo
+import com.drivetest.lte5g.qos.ActiveQosEngine
+import java.util.concurrent.atomic.AtomicBoolean
 import com.drivetest.lte5g.telephony.CellCollector
 import com.drivetest.lte5g.telephony.RatLockCapability
 import com.drivetest.lte5g.telephony.RatLockManager
@@ -60,6 +65,7 @@ class DriveTestForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
     private var collectionJob: Job? = null
+    private var qosJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     private lateinit var cellCollector: CellCollector
@@ -404,6 +410,15 @@ class DriveTestForegroundService : Service() {
         lastNotifiedRsrp = null
         lastNotifiedRat = null
 
+        _latestQosMetrics.value = null
+        _sessionQosBytesUsed.value = session.qosBytesUsed
+        _isQosDataCapReached.value = ActiveQosEngine.isDataCapReached(
+            session.qosBytesUsed,
+            CloudConfigRepository.activeQosConfig.value.sessionDataCapMb
+        )
+        _qosStatusMessage.value = null
+        startQosLoop()
+
         collectionJob?.cancel()
         collectionJob = serviceScope.launch {
             var sampleId = (session.samples.maxOfOrNull { it.id } ?: 0L) + 1L
@@ -464,7 +479,8 @@ class DriveTestForegroundService : Service() {
                             ratLockMode = lockMode,
                             cadence = currentCadence,
                             simSlot = simSlot,
-                            simDisplayName = simName
+                            simDisplayName = simName,
+                            qos = _latestQosMetrics.value
                         )
                         _latestSample.value = sample
                         SessionRepository.addSample(sample)
@@ -525,6 +541,9 @@ class DriveTestForegroundService : Service() {
         }
         collectionJob?.cancel()
         collectionJob = null
+        qosJob?.cancel()
+        qosJob = null
+        _isQosRunning.value = false
         locationCollector.stopTracking()
         val sessionToFinish = SessionRepository.activeSession.value
         SessionRepository.finishCurrentSession()
@@ -539,6 +558,88 @@ class DriveTestForegroundService : Service() {
         _isGpsStale.value = false
         _isRecording.value = false
         stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun startQosLoop() {
+        qosJob?.cancel()
+        qosJob = serviceScope.launch(Dispatchers.IO) {
+            var lastPingElapsedMs = 0L
+            var lastThroughputElapsedMs = 0L
+            while (isActive) {
+                val qosCfg = CloudConfigRepository.activeQosConfig.value
+                if (qosCfg.mode == ActiveQosMode.OFF) {
+                    _qosStatusMessage.value = null
+                    delay(1000L)
+                    continue
+                }
+
+                val cloudCfg = CloudConfigRepository.config.value
+                val baseUrl = ActiveQosEngine.resolveBaseUrl(qosCfg.customBaseUrl, cloudCfg.cloudUploadUrl)
+                if (baseUrl == null) {
+                    _qosStatusMessage.value = "Set Active QoS URL in Settings"
+                    delay(3000L)
+                    continue
+                }
+
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val pingDue = lastPingElapsedMs == 0L || (nowElapsed - lastPingElapsedMs) >= qosCfg.pingIntervalSec * 1000L
+                val tpDue = qosCfg.mode == ActiveQosMode.PING_AND_THROUGHPUT &&
+                    (lastThroughputElapsedMs == 0L || (nowElapsed - lastThroughputElapsedMs) >= qosCfg.throughputIntervalSec * 1000L)
+
+                if (tpDue) {
+                    val used = _sessionQosBytesUsed.value
+                    val withinCap = ActiveQosEngine.canRunThroughputWithinCap(
+                        usedBytes = used,
+                        downloadSizeMb = qosCfg.downloadSizeMb,
+                        uploadSizeMb = qosCfg.uploadSizeMb,
+                        sessionDataCapMb = qosCfg.sessionDataCapMb
+                    )
+                    if (!withinCap) {
+                        _isQosDataCapReached.value = true
+                        _qosStatusMessage.value = "Data cap reached (${qosCfg.sessionDataCapMb} MB) — Ping only"
+                        if (pingDue) {
+                            executeQosCycle(
+                                baseUrl = baseUrl,
+                                authToken = cloudCfg.firebaseAuthToken,
+                                runThroughput = false,
+                                downloadSizeMb = qosCfg.downloadSizeMb,
+                                uploadSizeMb = qosCfg.uploadSizeMb,
+                                sessionDataCapMb = qosCfg.sessionDataCapMb
+                            )
+                            lastPingElapsedMs = SystemClock.elapsedRealtime()
+                        }
+                        lastThroughputElapsedMs = SystemClock.elapsedRealtime()
+                    } else {
+                        _isQosDataCapReached.value = false
+                        _qosStatusMessage.value = null
+                        executeQosCycle(
+                            baseUrl = baseUrl,
+                            authToken = cloudCfg.firebaseAuthToken,
+                            runThroughput = true,
+                            downloadSizeMb = qosCfg.downloadSizeMb,
+                            uploadSizeMb = qosCfg.uploadSizeMb,
+                            sessionDataCapMb = qosCfg.sessionDataCapMb
+                        )
+                        val doneAt = SystemClock.elapsedRealtime()
+                        lastThroughputElapsedMs = doneAt
+                        lastPingElapsedMs = doneAt
+                    }
+                } else if (pingDue) {
+                    _qosStatusMessage.value = null
+                    executeQosCycle(
+                        baseUrl = baseUrl,
+                        authToken = cloudCfg.firebaseAuthToken,
+                        runThroughput = false,
+                        downloadSizeMb = qosCfg.downloadSizeMb,
+                        uploadSizeMb = qosCfg.uploadSizeMb,
+                        sessionDataCapMb = qosCfg.sessionDataCapMb
+                    )
+                    lastPingElapsedMs = SystemClock.elapsedRealtime()
+                }
+
+                delay(1000L)
+            }
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -719,6 +820,97 @@ class DriveTestForegroundService : Service() {
 
         private val _isGpsStale = MutableStateFlow(false)
         val isGpsStale: StateFlow<Boolean> = _isGpsStale.asStateFlow()
+
+        private val _latestQosMetrics = MutableStateFlow<QosMetrics?>(null)
+        val latestQosMetrics: StateFlow<QosMetrics?> = _latestQosMetrics.asStateFlow()
+
+        private val _isQosRunning = MutableStateFlow(false)
+        val isQosRunning: StateFlow<Boolean> = _isQosRunning.asStateFlow()
+
+        private val _sessionQosBytesUsed = MutableStateFlow(0L)
+        val sessionQosBytesUsed: StateFlow<Long> = _sessionQosBytesUsed.asStateFlow()
+
+        private val _isQosDataCapReached = MutableStateFlow(false)
+        val isQosDataCapReached: StateFlow<Boolean> = _isQosDataCapReached.asStateFlow()
+
+        private val _qosStatusMessage = MutableStateFlow<String?>(null)
+        val qosStatusMessage: StateFlow<String?> = _qosStatusMessage.asStateFlow()
+
+        private val sharedQosEngine = ActiveQosEngine()
+        private val qosExecutionBusy = AtomicBoolean(false)
+        private val manualQosScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        private fun executeQosCycle(
+            baseUrl: String,
+            authToken: String,
+            runThroughput: Boolean,
+            downloadSizeMb: Int,
+            uploadSizeMb: Int,
+            sessionDataCapMb: Int
+        ) {
+            if (!qosExecutionBusy.compareAndSet(false, true)) return
+            _isQosRunning.value = true
+            try {
+                val previous = _latestQosMetrics.value
+                val result = if (runThroughput) {
+                    sharedQosEngine.measureThroughputCycle(
+                        baseUrl = baseUrl,
+                        authToken = authToken,
+                        downloadSizeMb = downloadSizeMb,
+                        uploadSizeMb = uploadSizeMb,
+                        includePing = true,
+                        previousMetrics = previous
+                    )
+                } else {
+                    sharedQosEngine.measurePingBurst(
+                        baseUrl = baseUrl,
+                        authToken = authToken,
+                        previousMetrics = previous
+                    )
+                }
+                _latestQosMetrics.value = result
+                if (result.bytesUsedThisTest > 0L) {
+                    val updatedBytes = _sessionQosBytesUsed.value + result.bytesUsedThisTest
+                    _sessionQosBytesUsed.value = updatedBytes
+                    if (ActiveQosEngine.isDataCapReached(updatedBytes, sessionDataCapMb)) {
+                        _isQosDataCapReached.value = true
+                    }
+                }
+                if (result.pingMs == null && result.downloadMbps == null && result.uploadMbps == null) {
+                    _qosStatusMessage.value = "QoS probe failed (${result.serverLabel ?: "network"})"
+                } else if (!_isQosDataCapReached.value) {
+                    _qosStatusMessage.value = null
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Active QoS execution error: ${e.message}")
+                _qosStatusMessage.value = "QoS error: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                _isQosRunning.value = false
+                qosExecutionBusy.set(false)
+            }
+        }
+
+        fun triggerManualQosTest(context: Context) {
+            CloudConfigRepository.init(context)
+            val qosCfg = CloudConfigRepository.activeQosConfig.value
+            val cloudCfg = CloudConfigRepository.config.value
+            val baseUrl = ActiveQosEngine.resolveBaseUrl(qosCfg.customBaseUrl, cloudCfg.cloudUploadUrl)
+            if (baseUrl == null) {
+                _qosStatusMessage.value = "Configure Worker/QoS URL in Settings first"
+                return
+            }
+            val runThroughput = qosCfg.mode != ActiveQosMode.PING_ONLY
+            manualQosScope.launch {
+                executeQosCycle(
+                    baseUrl = baseUrl,
+                    authToken = cloudCfg.firebaseAuthToken,
+                    runThroughput = runThroughput,
+                    downloadSizeMb = qosCfg.downloadSizeMb,
+                    uploadSizeMb = qosCfg.uploadSizeMb,
+                    sessionDataCapMb = qosCfg.sessionDataCapMb
+                )
+            }
+        }
 
         fun isIgnoringBatteryOptimizations(context: Context): Boolean {
             return try {

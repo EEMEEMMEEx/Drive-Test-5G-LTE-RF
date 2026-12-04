@@ -11,6 +11,7 @@ import com.drivetest.lte5g.model.LteMetrics
 import com.drivetest.lte5g.model.MeasurementCadence
 import com.drivetest.lte5g.model.NeighborCell
 import com.drivetest.lte5g.model.NrMetrics
+import com.drivetest.lte5g.model.QosMetrics
 import com.drivetest.lte5g.model.RatLockMode
 import com.drivetest.lte5g.model.RatType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,6 +123,16 @@ private class ActiveSessionAccumulator(
     var sinrSim2Sum: Double = 0.0
     var sinrSim2Count: Int = 0
 
+    private val seenPingKeys = HashSet<Long>()
+    private val seenThroughputKeys = HashSet<Long>()
+    var pingSum: Double = 0.0
+    var pingCount: Int = 0
+    var dlSum: Double = 0.0
+    var dlCount: Int = 0
+    var ulSum: Double = 0.0
+    var ulCount: Int = 0
+    var qosBytesUsed: Long = 0L
+
     init {
         if (initialSamples.isNotEmpty()) {
             log.appendAll(initialSamples)
@@ -162,6 +173,29 @@ private class ActiveSessionAccumulator(
                 sinrSim2Count++
             }
         }
+        sample.qos?.let { q ->
+            val pingKey = if (q.measuredAt > 0L) q.measuredAt else sample.timestamp
+            if (seenPingKeys.add(pingKey)) {
+                q.pingMs?.let {
+                    pingSum += it
+                    pingCount++
+                }
+                if (q.bytesUsedThisTest > 0L) {
+                    qosBytesUsed += q.bytesUsedThisTest
+                }
+            }
+            val tpKey = q.throughputMeasuredAt ?: pingKey
+            if ((q.downloadMbps != null || q.uploadMbps != null) && seenThroughputKeys.add(tpKey)) {
+                q.downloadMbps?.let {
+                    dlSum += it
+                    dlCount++
+                }
+                q.uploadMbps?.let {
+                    ulSum += it
+                    ulCount++
+                }
+            }
+        }
     }
 
     fun avgRsrp(): Int? = if (rsrpCount > 0) (rsrpSum.toDouble() / rsrpCount).toInt() else null
@@ -169,6 +203,9 @@ private class ActiveSessionAccumulator(
     fun avgSinr(): Double? = if (sinrCount > 0) Math.round((sinrSum / sinrCount) * 10.0) / 10.0 else null
     fun avgRsrpSim2(): Int? = if (rsrpSim2Count > 0) (rsrpSim2Sum.toDouble() / rsrpSim2Count).toInt() else null
     fun avgSinrSim2(): Double? = if (sinrSim2Count > 0) Math.round((sinrSim2Sum / sinrSim2Count) * 10.0) / 10.0 else null
+    fun avgPingMs(): Double? = if (pingCount > 0) Math.round((pingSum / pingCount) * 10.0) / 10.0 else null
+    fun avgDlMbps(): Double? = if (dlCount > 0) Math.round((dlSum / dlCount) * 10.0) / 10.0 else null
+    fun avgUlMbps(): Double? = if (ulCount > 0) Math.round((ulSum / ulCount) * 10.0) / 10.0 else null
 }
 
 object SessionRepository {
@@ -371,7 +408,11 @@ object SessionRepository {
             avgRsrq = acc.avgRsrq(),
             avgSinr = acc.avgSinr(),
             avgRsrpSim2 = acc.avgRsrpSim2(),
-            avgSinrSim2 = acc.avgSinrSim2()
+            avgSinrSim2 = acc.avgSinrSim2(),
+            avgPingMs = acc.avgPingMs(),
+            avgDlMbps = acc.avgDlMbps(),
+            avgUlMbps = acc.avgUlMbps(),
+            qosBytesUsed = acc.qosBytesUsed
         )
         _activeSession.value = updated
         _selectedSessionForMap.value = updated
@@ -428,6 +469,10 @@ object SessionRepository {
             avgSinr = acc.avgSinr(),
             avgRsrpSim2 = acc.avgRsrpSim2(),
             avgSinrSim2 = acc.avgSinrSim2(),
+            avgPingMs = acc.avgPingMs(),
+            avgDlMbps = acc.avgDlMbps(),
+            avgUlMbps = acc.avgUlMbps(),
+            qosBytesUsed = acc.qosBytesUsed,
             samples = updatedSamples
         )
 
@@ -1007,7 +1052,11 @@ object SessionRepository {
             avgRsrq = acc.avgRsrq(),
             avgSinr = acc.avgSinr(),
             avgRsrpSim2 = acc.avgRsrpSim2(),
-            avgSinrSim2 = acc.avgSinrSim2()
+            avgSinrSim2 = acc.avgSinrSim2(),
+            avgPingMs = acc.avgPingMs(),
+            avgDlMbps = acc.avgDlMbps(),
+            avgUlMbps = acc.avgUlMbps(),
+            qosBytesUsed = acc.qosBytesUsed
         )
     }
 
@@ -1277,13 +1326,60 @@ object SessionRepository {
         if (s.metricsSim2 != null) {
             sObj.put("metricsSim2", metricsToJson(s.metricsSim2))
         }
+        if (s.qos != null) {
+            sObj.put("qos", qosToJson(s.qos))
+        }
         return sObj
+    }
+
+    private fun qosToJson(q: QosMetrics): JSONObject {
+        val obj = JSONObject()
+        q.pingMs?.let { obj.put("pingMs", it) }
+        q.jitterMs?.let { obj.put("jitterMs", it) }
+        q.packetLossPct?.let { obj.put("packetLossPct", it) }
+        q.downloadMbps?.let { obj.put("downloadMbps", it) }
+        q.uploadMbps?.let { obj.put("uploadMbps", it) }
+        if (q.bytesUsedThisTest > 0L) obj.put("bytesUsedThisTest", q.bytesUsedThisTest)
+        if (q.measuredAt > 0L) obj.put("measuredAt", q.measuredAt)
+        q.throughputMeasuredAt?.let { obj.put("throughputMeasuredAt", it) }
+        q.serverLabel?.let { obj.put("serverLabel", it) }
+        return obj
+    }
+
+    private fun jsonToQos(obj: JSONObject?): QosMetrics? {
+        if (obj == null) return null
+        val pingMs = if (obj.has("pingMs") && !obj.isNull("pingMs")) obj.optDouble("pingMs").takeIf { it.isFinite() } else null
+        val jitterMs = if (obj.has("jitterMs") && !obj.isNull("jitterMs")) obj.optDouble("jitterMs").takeIf { it.isFinite() } else null
+        val packetLossPct = if (obj.has("packetLossPct") && !obj.isNull("packetLossPct")) obj.optDouble("packetLossPct").takeIf { it.isFinite() } else null
+        val downloadMbps = if (obj.has("downloadMbps") && !obj.isNull("downloadMbps")) obj.optDouble("downloadMbps").takeIf { it.isFinite() } else null
+        val uploadMbps = if (obj.has("uploadMbps") && !obj.isNull("uploadMbps")) obj.optDouble("uploadMbps").takeIf { it.isFinite() } else null
+        val bytesUsedThisTest = obj.optLong("bytesUsedThisTest", 0L)
+        val measuredAt = obj.optLong("measuredAt", 0L)
+        val throughputMeasuredAt = if (obj.has("throughputMeasuredAt") && !obj.isNull("throughputMeasuredAt")) obj.optLong("throughputMeasuredAt") else null
+        val serverLabel = if (obj.has("serverLabel") && !obj.isNull("serverLabel")) obj.optString("serverLabel").takeIf { it.isNotBlank() } else null
+        if (pingMs == null && jitterMs == null && packetLossPct == null && downloadMbps == null && uploadMbps == null) {
+            return null
+        }
+        return QosMetrics(
+            pingMs = pingMs,
+            jitterMs = jitterMs,
+            packetLossPct = packetLossPct,
+            downloadMbps = downloadMbps,
+            uploadMbps = uploadMbps,
+            bytesUsedThisTest = bytesUsedThisTest,
+            measuredAt = measuredAt,
+            throughputMeasuredAt = throughputMeasuredAt,
+            serverLabel = serverLabel
+        )
     }
 
     private fun jsonToSample(sObj: JSONObject, fallbackSessionId: Long): DriveTestSample {
         val primaryMetrics = jsonToMetrics(sObj.optJSONObject("metrics"))
         val secondaryMetrics = if (sObj.has("metricsSim2") && !sObj.isNull("metricsSim2")) {
             jsonToMetrics(sObj.optJSONObject("metricsSim2"))
+        } else null
+        val qosMetrics = if (sObj.has("qos") && !sObj.isNull("qos")) {
+            jsonToQos(sObj.optJSONObject("qos"))
         } else null
 
         return DriveTestSample(
@@ -1301,7 +1397,8 @@ object SessionRepository {
             ratLockMode = parseRatLockMode(sObj.optString("ratLockMode", RatLockMode.AUTO.name)),
             cadence = parseCadence(sObj.optString("cadence", MeasurementCadence.PRECISE.name)),
             simSlot = sObj.optInt("simSlot", 0),
-            simDisplayName = if (sObj.isNull("simDisplayName")) null else sObj.optString("simDisplayName")
+            simDisplayName = if (sObj.isNull("simDisplayName")) null else sObj.optString("simDisplayName"),
+            qos = qosMetrics
         )
     }
 
@@ -1328,6 +1425,10 @@ object SessionRepository {
         obj.put("avgSinrSim2", session.avgSinrSim2 ?: JSONObject.NULL)
         obj.put("recoveredFromCrash", session.recoveredFromCrash)
         obj.put("recoveryNote", session.recoveryNote ?: JSONObject.NULL)
+        obj.put("avgPingMs", session.avgPingMs ?: JSONObject.NULL)
+        obj.put("avgDlMbps", session.avgDlMbps ?: JSONObject.NULL)
+        obj.put("avgUlMbps", session.avgUlMbps ?: JSONObject.NULL)
+        obj.put("qosBytesUsed", session.qosBytesUsed)
         return obj
     }
 
@@ -1353,6 +1454,10 @@ object SessionRepository {
         val avgSinrSim2 = if (obj.isNull("avgSinrSim2")) null else obj.optDouble("avgSinrSim2")
         val recoveredFromCrash = obj.optBoolean("recoveredFromCrash", false)
         val recoveryNote = if (obj.isNull("recoveryNote")) null else obj.optString("recoveryNote")
+        val avgPingMs = if (!obj.has("avgPingMs") || obj.isNull("avgPingMs")) null else obj.optDouble("avgPingMs").takeIf { it.isFinite() }
+        val avgDlMbps = if (!obj.has("avgDlMbps") || obj.isNull("avgDlMbps")) null else obj.optDouble("avgDlMbps").takeIf { it.isFinite() }
+        val avgUlMbps = if (!obj.has("avgUlMbps") || obj.isNull("avgUlMbps")) null else obj.optDouble("avgUlMbps").takeIf { it.isFinite() }
+        val qosBytesUsed = obj.optLong("qosBytesUsed", 0L)
 
         return DriveTestSession(
             id = id,
@@ -1376,7 +1481,11 @@ object SessionRepository {
             avgRsrpSim2 = avgRsrpSim2,
             avgSinrSim2 = avgSinrSim2,
             recoveredFromCrash = recoveredFromCrash,
-            recoveryNote = recoveryNote
+            recoveryNote = recoveryNote,
+            avgPingMs = avgPingMs,
+            avgDlMbps = avgDlMbps,
+            avgUlMbps = avgUlMbps,
+            qosBytesUsed = qosBytesUsed
         )
     }
 

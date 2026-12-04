@@ -293,11 +293,20 @@ object PdfReportExporter {
 
         currentY += 141f
 
-        // 3. SECTION 6: GEMINI AI RF OPTIMIZATION ADVISOR REPORT
-        drawSectionTitle(canvas, "6. Gemini AI RF Optimization Advisor (Virtual Senior Engineer)", currentY)
+        val qosSummary = PdfReportSummary.computeQosSummary(session.samples, session.qosBytesUsed)
+        if (qosSummary != null) {
+            drawSectionTitle(canvas, "6. Active QoS & Throughput Performance Summary", currentY)
+            currentY += 12f
+            currentY = drawActiveQosSummaryCard(canvas, qosSummary, currentY)
+            currentY += 14f
+        }
+
+        // 3. SECTION 6/7: GEMINI AI RF OPTIMIZATION ADVISOR REPORT
+        val aiSectionNum = if (qosSummary != null) "7" else "6"
+        drawSectionTitle(canvas, "$aiSectionNum. Gemini AI RF Optimization Advisor (Virtual Senior Engineer)", currentY)
         currentY += 14f
 
-        val aiCardHeight = 220f
+        val aiCardHeight = if (qosSummary != null) 156f else 220f
         fillPaint.color = Color.rgb(240, 249, 255) // Sky 50 #F0F9FF
         strokePaint.color = Color.rgb(2, 132, 199)  // Sky 600 #0284C7
         strokePaint.strokeWidth = 1f
@@ -325,6 +334,68 @@ object PdfReportExporter {
     // =========================================================================
     // HELPER DRAWING METHODS
     // =========================================================================
+
+    private fun drawActiveQosSummaryCard(canvas: Canvas, qos: PdfQosSummary, y: Float): Float {
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
+        }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val cardHeight = 46f
+
+        fillPaint.color = Color.rgb(248, 250, 252)
+        strokePaint.color = Color.rgb(203, 213, 225)
+        canvas.drawRoundRect(RectF(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + cardHeight), 5f, 5f, fillPaint)
+        canvas.drawRoundRect(RectF(MARGIN_X, y, MARGIN_X + CONTENT_WIDTH, y + cardHeight), 5f, 5f, strokePaint)
+
+        val dlStr = qos.avgDlMbps?.let {
+            val peak = qos.peakDlMbps?.let { p -> " (pk ${String.format(Locale.US, "%.1f", p)})" } ?: ""
+            "${String.format(Locale.US, "%.1f", it)} Mbps$peak"
+        } ?: "N/A"
+        val ulStr = qos.avgUlMbps?.let {
+            val peak = qos.peakUlMbps?.let { p -> " (pk ${String.format(Locale.US, "%.1f", p)})" } ?: ""
+            "${String.format(Locale.US, "%.1f", it)} Mbps$peak"
+        } ?: "N/A"
+        val pingStr = qos.avgPingMs?.let {
+            val p95 = qos.p95PingMs?.let { p -> " · P95 ${String.format(Locale.US, "%.1f", p)}" } ?: ""
+            "${String.format(Locale.US, "%.1f", it)} ms$p95"
+        } ?: "N/A"
+        val qualityStr = buildString {
+            append(qos.avgJitterMs?.let { "Jit ${String.format(Locale.US, "%.1f", it)} ms" } ?: "Jit N/A")
+            append(" · ")
+            append(qos.avgLossPct?.let { "Loss ${String.format(Locale.US, "%.1f", it)}%" } ?: "Loss N/A")
+        }
+        val mbUsed = qos.bytesUsed.toDouble() / (1024.0 * 1024.0)
+        val metaStr = "${qos.probeCount} probes · ${qos.throughputCount} bursts · ${String.format(Locale.US, "%.1f", mbUsed)} MB"
+
+        val cols = listOf(
+            "AVG / PEAK DL" to dlStr,
+            "AVG / PEAK UL" to ulStr,
+            "PING LATENCY" to pingStr,
+            "JITTER / LOSS" to qualityStr
+        )
+        val colWidth = CONTENT_WIDTH / cols.size
+        cols.forEachIndexed { idx, (label, value) ->
+            val cx = MARGIN_X + idx * colWidth + 8f
+            textPaint.color = Color.rgb(100, 116, 139)
+            textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textPaint.textSize = 7f
+            canvas.drawText(label, cx, y + 13f, textPaint)
+
+            textPaint.color = Color.rgb(15, 23, 42)
+            textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textPaint.textSize = 8.2f
+            canvas.drawText(value, cx, y + 27f, textPaint)
+        }
+
+        textPaint.color = Color.rgb(71, 85, 105)
+        textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        textPaint.textSize = 7.2f
+        canvas.drawText("Active QoS Coverage: $metaStr", MARGIN_X + 8f, y + 40f, textPaint)
+
+        return y + cardHeight
+    }
 
     private fun drawSectionTitle(canvas: Canvas, title: String, y: Float) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

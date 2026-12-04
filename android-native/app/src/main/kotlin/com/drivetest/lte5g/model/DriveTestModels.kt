@@ -24,6 +24,38 @@ enum class MeasurementCadence(
     PRECISE(1000L, "Precise (1 s)", "1.0 Hz", "ความละเอียดสูงสุด สำหรับ Fast Fading & Handover")
 }
 
+enum class ActiveQosMode(
+    val label: String,
+    val shortLabel: String,
+    val description: String
+) {
+    OFF("Off", "Off", "Passive RF only (zero extra data usage)"),
+    PING_ONLY("Ping Only", "Ping", "Periodic RTT, jitter, and packet loss probes"),
+    PING_AND_THROUGHPUT("Ping + Throughput", "Ping + DL/UL", "Periodic latency probes plus DL/UL throughput bursts")
+}
+
+data class ActiveQosConfig(
+    val mode: ActiveQosMode = ActiveQosMode.OFF,
+    val customBaseUrl: String = "",
+    val pingIntervalSec: Int = 10,
+    val throughputIntervalSec: Int = 30,
+    val downloadSizeMb: Int = 2,
+    val uploadSizeMb: Int = 1,
+    val sessionDataCapMb: Int = 100
+)
+
+data class QosMetrics(
+    val pingMs: Double? = null,
+    val jitterMs: Double? = null,
+    val packetLossPct: Double? = null,
+    val downloadMbps: Double? = null,
+    val uploadMbps: Double? = null,
+    val bytesUsedThisTest: Long = 0L,
+    val measuredAt: Long = 0L,
+    val throughputMeasuredAt: Long? = null,
+    val serverLabel: String? = null
+)
+
 
 data class SimSlotInfo(
     val slotIndex: Int,
@@ -95,7 +127,8 @@ data class DriveTestSample(
     val ratLockMode: RatLockMode = RatLockMode.AUTO,
     val cadence: MeasurementCadence = MeasurementCadence.PRECISE,
     val simSlot: Int = 0,
-    val simDisplayName: String? = null
+    val simDisplayName: String? = null,
+    val qos: QosMetrics? = null
 )
 
 data class DriveTestSession(
@@ -120,5 +153,9 @@ data class DriveTestSession(
     val avgRsrpSim2: Int? = null,
     val avgSinrSim2: Double? = null,
     val recoveredFromCrash: Boolean = false,
-    val recoveryNote: String? = null
+    val recoveryNote: String? = null,
+    val avgPingMs: Double? = null,
+    val avgDlMbps: Double? = null,
+    val avgUlMbps: Double? = null,
+    val qosBytesUsed: Long = 0L
 )

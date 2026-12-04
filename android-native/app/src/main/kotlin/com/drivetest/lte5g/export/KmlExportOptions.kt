@@ -289,7 +289,8 @@ object KmlAnalytics {
     }
 
     private fun colorTriplet(mode: RouteColorMode, key: Int): Triple<String, String, Int> = when (mode) {
-        RouteColorMode.RSRP, RouteColorMode.RSRQ, RouteColorMode.SINR -> when (key) {
+        RouteColorMode.RSRP, RouteColorMode.RSRQ, RouteColorMode.SINR,
+        RouteColorMode.THROUGHPUT, RouteColorMode.LATENCY -> when (key) {
             1 -> Triple("#10b981", "ff81b910", 0xFF10B981.toInt())
             2 -> Triple("#22c55e", "ff5ec522", 0xFF22C55E.toInt())
             3 -> Triple("#eab308", "ff08b3ea", 0xFFEAB308.toInt())

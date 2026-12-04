@@ -6,7 +6,7 @@ import com.drivetest.lte5g.model.DriveTestSession
 import com.drivetest.lte5g.model.RatType
 
 /**
- * Route Map color modes, mirroring the 5 modes of the web Route Inspector.
+ * Route Map color modes, mirroring the 7 modes of the web Route Inspector & KMZ exporter.
  * Pure Kotlin (no Compose dependency) so the tier/legend logic stays unit-testable.
  */
 enum class RouteColorMode(val label: String, val legendTitle: String) {
@@ -14,7 +14,9 @@ enum class RouteColorMode(val label: String, val legendTitle: String) {
     RSRQ("RSRQ", "RSRQ QUALITY (dB)"),
     SINR("SINR", "SINR NOISE RATIO (dB)"),
     TECHNOLOGY("TECH", "RADIO ACCESS TECHNOLOGY"),
-    SPEED("SPEED", "VEHICLE SPEED (km/h)")
+    SPEED("SPEED", "VEHICLE SPEED (km/h)"),
+    THROUGHPUT("DL MBPS", "DL THROUGHPUT (Mbps)"),
+    LATENCY("PING", "PING LATENCY (ms)")
 }
 
 /** Radio access technology buckets used by [RouteColorMode.TECHNOLOGY]. */
@@ -101,6 +103,24 @@ fun speedTier(speedKmh: Double): Int = when {
     else -> 5
 }
 
+/** Downlink throughput quality tier 1..5 (higher is better). */
+fun throughputTier(dlMbps: Double): Int = when {
+    dlMbps >= 100.0 -> 1
+    dlMbps >= 50.0 -> 2
+    dlMbps >= 20.0 -> 3
+    dlMbps >= 5.0 -> 4
+    else -> 5
+}
+
+/** Ping latency quality tier 1..5 (lower is better). */
+fun latencyTier(pingMs: Double): Int = when {
+    pingMs <= 20.0 -> 1
+    pingMs <= 40.0 -> 2
+    pingMs <= 80.0 -> 3
+    pingMs <= 150.0 -> 4
+    else -> 5
+}
+
 /**
  * Legend key for a sample under the given mode, or null when the metric is missing.
  * Quality modes return a 1..5 tier; [RouteColorMode.TECHNOLOGY] returns
@@ -114,6 +134,8 @@ fun legendKeyFor(sample: DriveTestSample, mode: RouteColorMode, simIndex: Int): 
         RouteColorMode.SINR -> sinrOf(metrics)?.let(::sinrTier)
         RouteColorMode.TECHNOLOGY -> ratCategoryOf(metrics).legendKey
         RouteColorMode.SPEED -> speedTier(sample.speedKmh.toDouble())
+        RouteColorMode.THROUGHPUT -> sample.qos?.downloadMbps?.let(::throughputTier)
+        RouteColorMode.LATENCY -> sample.qos?.pingMs?.let(::latencyTier)
     }
 }
 
@@ -148,6 +170,20 @@ fun legendEntries(mode: RouteColorMode): List<Pair<Int, String>> = when (mode) {
         3 to "40 to 60 km/h (Suburban)",
         4 to "60 to 80 km/h (Arterial)",
         5 to "≥ 80 km/h (Highway)"
+    )
+    RouteColorMode.THROUGHPUT -> listOf(
+        1 to "≥ 100 Mbps (Excellent)",
+        2 to "50 to 100 Mbps (Good)",
+        3 to "20 to 50 Mbps (Fair)",
+        4 to "5 to 20 Mbps (Poor)",
+        5 to "< 5 Mbps (Bad)"
+    )
+    RouteColorMode.LATENCY -> listOf(
+        1 to "≤ 20 ms (Excellent)",
+        2 to "20 to 40 ms (Good)",
+        3 to "40 to 80 ms (Fair)",
+        4 to "80 to 150 ms (Poor)",
+        5 to "> 150 ms (Bad)"
     )
 }
 

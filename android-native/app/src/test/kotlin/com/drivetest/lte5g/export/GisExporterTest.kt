@@ -281,4 +281,33 @@ class GisExporterTest {
         assertEquals(8.5, ptProps.getDouble("sim2_sinr_db"), 0.01)
         assertEquals(10, ptProps.getInt("sim2_cqi"))
     }
+
+    @Test
+    fun exportGeoJson_includesActiveQosFieldsWhenPresent() {
+        val s1 = createSample(1, 13.7563, 100.5018, -80, is5g = true).copy(
+            qos = com.drivetest.lte5g.model.QosMetrics(
+                pingMs = 21.5, jitterMs = 3.2, packetLossPct = 0.0, downloadMbps = 88.4, uploadMbps = 24.1, measuredAt = 1000L
+            )
+        )
+        val s2 = createSample(2, 13.7570, 100.5025, -88, is5g = true).copy(
+            qos = com.drivetest.lte5g.model.QosMetrics(
+                pingMs = 28.5, jitterMs = 4.0, packetLossPct = 0.0, downloadMbps = 62.0, uploadMbps = 18.0, measuredAt = 2000L
+            )
+        )
+        val session = DriveTestSession(
+            id = 105L, name = "QoS GeoJSON", startTime = 1000L, samples = listOf(s1, s2),
+            avgPingMs = 25.0, avgDlMbps = 75.2, avgUlMbps = 21.1, qosBytesUsed = 6_000_000L
+        )
+        val out = ByteArrayOutputStream()
+        GisExporter.exportGeoJson(session, out)
+        val json = JSONObject(out.toString(Charsets.UTF_8.name()))
+        val features = json.getJSONArray("features")
+        val trackProps = features.getJSONObject(0).getJSONObject("properties")
+        assertEquals(25.0, trackProps.getDouble("avg_ping_ms"), 0.01)
+        assertEquals(75.2, trackProps.getDouble("avg_dl_mbps"), 0.01)
+        val ptProps = features.getJSONObject(1).getJSONObject("properties")
+        assertEquals(21.5, ptProps.getDouble("qos_ping_ms"), 0.01)
+        assertEquals(88.4, ptProps.getDouble("qos_dl_mbps"), 0.01)
+        assertEquals(24.1, ptProps.getDouble("qos_ul_mbps"), 0.01)
+    }
 }

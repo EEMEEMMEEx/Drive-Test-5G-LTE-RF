@@ -476,4 +476,30 @@ class RouteColorModeTest {
         assertEquals(0.0, stats.distanceMeters, 0.0001)
         assertEquals(0L, stats.durationMs)
     }
+
+    @Test
+    fun throughputAndLatencyTiers_matchThresholdBoundaries() {
+        assertEquals(1, throughputTier(100.0))
+        assertEquals(2, throughputTier(99.9))
+        assertEquals(2, throughputTier(50.0))
+        assertEquals(3, throughputTier(20.0))
+        assertEquals(4, throughputTier(5.0))
+        assertEquals(5, throughputTier(4.9))
+
+        assertEquals(1, latencyTier(20.0))
+        assertEquals(2, latencyTier(20.1))
+        assertEquals(2, latencyTier(40.0))
+        assertEquals(3, latencyTier(80.0))
+        assertEquals(4, latencyTier(150.0))
+        assertEquals(5, latencyTier(150.1))
+
+        val qosSample = sample().copy(
+            qos = com.drivetest.lte5g.model.QosMetrics(pingMs = 18.0, downloadMbps = 65.0)
+        )
+        assertEquals(2, legendKeyFor(qosSample, RouteColorMode.THROUGHPUT, 1))
+        assertEquals(1, legendKeyFor(qosSample, RouteColorMode.LATENCY, 1))
+        assertNull(legendKeyFor(sample(), RouteColorMode.THROUGHPUT, 1))
+        assertEquals(5, legendEntries(RouteColorMode.THROUGHPUT).size)
+        assertEquals(5, legendEntries(RouteColorMode.LATENCY).size)
+    }
 }

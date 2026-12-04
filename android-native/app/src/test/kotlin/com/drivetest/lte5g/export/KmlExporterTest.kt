@@ -541,5 +541,43 @@ class KmlExporterTest {
 
         assertTrue("SINR mode must use SINR NOISE RATIO title", sinrKml.contains("SINR NOISE RATIO (dB)"))
         assertTrue("SINR mode must include >= 20 dB tier", sinrKml.contains("≥ 20 dB (Excellent)"))
+
+        // Throughput & Latency KMZ modes + CSV QoS columns
+        val qosSample1 = sampleNr.copy(
+            qos = com.drivetest.lte5g.model.QosMetrics(
+                pingMs = 18.5, jitterMs = 2.1, packetLossPct = 0.0,
+                downloadMbps = 115.4, uploadMbps = 34.2, measuredAt = 1700000000000L
+            )
+        )
+        val qosSample2 = sampleLte.copy(
+            qos = com.drivetest.lte5g.model.QosMetrics(
+                pingMs = 95.0, jitterMs = 11.0, packetLossPct = 10.0,
+                downloadMbps = 12.0, uploadMbps = 4.5, measuredAt = 1700000001000L
+            )
+        )
+        val tpOut = ByteArrayOutputStream()
+        KmlExporter.exportKmz(listOf(qosSample1, qosSample2), tpOut, KmlExportOptions(colorMode = RouteColorMode.THROUGHPUT))
+        val tpZip = ZipInputStream(ByteArrayInputStream(tpOut.toByteArray()))
+        tpZip.nextEntry
+        val tpKml = tpZip.bufferedReader(Charsets.UTF_8).readText()
+        tpZip.closeEntry()
+        tpZip.close()
+        assertTrue("Throughput mode title", tpKml.contains("DL THROUGHPUT (Mbps)"))
+        assertTrue("Throughput ExtendedData", tpKml.contains("<Data name=\"QoS_DL_Mbps\"><value>115.4</value></Data>"))
+
+        val latOut = ByteArrayOutputStream()
+        KmlExporter.exportKmz(listOf(qosSample1, qosSample2), latOut, KmlExportOptions(colorMode = RouteColorMode.LATENCY))
+        val latZip = ZipInputStream(ByteArrayInputStream(latOut.toByteArray()))
+        latZip.nextEntry
+        val latKml = latZip.bufferedReader(Charsets.UTF_8).readText()
+        latZip.closeEntry()
+        latZip.close()
+        assertTrue("Latency mode title", latKml.contains("PING LATENCY (ms)"))
+
+        val csvOut = ByteArrayOutputStream()
+        KmlExporter.exportCsv(listOf(qosSample1), csvOut)
+        val csvText = csvOut.toString(Charsets.UTF_8.name())
+        assertTrue("CSV includes QoS headers", csvText.contains("Ping_ms,Jitter_ms,Loss_pct,DL_Mbps,UL_Mbps"))
+        assertTrue("CSV includes QoS values", csvText.contains("18.5,2.1,0.0,115.4,34.2"))
     }
 }

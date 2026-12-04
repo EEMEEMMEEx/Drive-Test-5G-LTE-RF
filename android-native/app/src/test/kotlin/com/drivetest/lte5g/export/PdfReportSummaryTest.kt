@@ -65,4 +65,37 @@ class PdfReportSummaryTest {
         assertEquals(1, pdf.sim1Handovers) // 101 -> 102
         assertEquals(2, pdf.sim2Handovers) // 201 -> 202 -> 203
     }
+
+    @Test
+    fun computeQosSummary_deduplicatesAndComputesP95AndPeak() {
+        val m = CellMetrics(
+            ratType = RatType.LTE,
+            lte = LteMetrics(101, 1L, 1, 1850, 3, -85, -10, 12.0, 10)
+        )
+        val q1 = com.drivetest.lte5g.model.QosMetrics(
+            pingMs = 20.0, jitterMs = 2.0, packetLossPct = 0.0,
+            downloadMbps = 80.0, uploadMbps = 25.0,
+            bytesUsedThisTest = 3_000_000L, measuredAt = 1000L, throughputMeasuredAt = 1000L
+        )
+        val q2 = com.drivetest.lte5g.model.QosMetrics(
+            pingMs = 60.0, jitterMs = 6.0, packetLossPct = 20.0,
+            downloadMbps = 120.0, uploadMbps = 45.0,
+            bytesUsedThisTest = 3_000_000L, measuredAt = 2000L, throughputMeasuredAt = 2000L
+        )
+        val samples = listOf(
+            DriveTestSample(1, 1, 1000L, 13.0, 100.0, 0.0, 30f, 0f, 3f, m, qos = q1),
+            DriveTestSample(2, 1, 1100L, 13.0, 100.0, 0.0, 30f, 0f, 3f, m, qos = q1), // dup
+            DriveTestSample(3, 1, 2000L, 13.0, 100.0, 0.0, 30f, 0f, 3f, m, qos = q2)
+        )
+        val summary = PdfReportSummary.computeQosSummary(samples)!!
+        assertEquals(2, summary.probeCount)
+        assertEquals(2, summary.throughputCount)
+        assertEquals(40.0, summary.avgPingMs!!, 0.01)
+        assertEquals(60.0, summary.p95PingMs!!, 0.01)
+        assertEquals(100.0, summary.avgDlMbps!!, 0.01)
+        assertEquals(120.0, summary.peakDlMbps!!, 0.01)
+        assertEquals(35.0, summary.avgUlMbps!!, 0.01)
+        assertEquals(45.0, summary.peakUlMbps!!, 0.01)
+        assertEquals(6_000_000L, summary.bytesUsed)
+    }
 }

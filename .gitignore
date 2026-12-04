@@ -37,3 +37,13 @@ captures/
 # Temporary Design Slices
 slice_*.png
 top_bar.png
+
+# Local Drive Test Dumps, Scratch & Media
+exports/
+scratch/
+520.csv.gz
+drive-test-backup_*.json
+[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*.json
+*.mp4
+Screenshot_*.jpg
+

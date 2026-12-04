@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -46,7 +47,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drivetest.lte5g.R
+import com.drivetest.lte5g.cloud.CloudConfigRepository
 import com.drivetest.lte5g.data.SessionRepository
+import com.drivetest.lte5g.model.ActiveQosMode
 import com.drivetest.lte5g.model.CellMetrics
 import com.drivetest.lte5g.model.MeasurementCadence
 import com.drivetest.lte5g.model.NeighborCell
@@ -86,6 +89,12 @@ fun DashboardScreen(
     val ratLockType by DriveTestForegroundService.ratLockType.collectAsStateWithLifecycle()
     val ratLockCapability by DriveTestForegroundService.ratLockCapability.collectAsStateWithLifecycle()
     val ratLockStatus by DriveTestForegroundService.ratLockStatus.collectAsStateWithLifecycle()
+    val qosConfig by CloudConfigRepository.activeQosConfig.collectAsStateWithLifecycle()
+    val latestQos by DriveTestForegroundService.latestQosMetrics.collectAsStateWithLifecycle()
+    val isQosRunning by DriveTestForegroundService.isQosRunning.collectAsStateWithLifecycle()
+    val sessionQosBytesUsed by DriveTestForegroundService.sessionQosBytesUsed.collectAsStateWithLifecycle()
+    val isQosDataCapReached by DriveTestForegroundService.isQosDataCapReached.collectAsStateWithLifecycle()
+    val qosStatusMessage by DriveTestForegroundService.qosStatusMessage.collectAsStateWithLifecycle()
 
     val metrics = latestSample?.metrics ?: liveMetrics
     val isNr = (ratLockMode == RatLockMode.NR_ONLY) || (metrics?.nr != null) || (metrics?.ratType == RatType.NR_NSA) || (metrics?.ratType == RatType.NR_SA)
@@ -949,6 +958,195 @@ fun DashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+            }
+        }
+
+        // Active QoS & Throughput Card (Live Ping / Jitter / Loss / DL / UL + Run Now)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = TelemetryCardBg),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, TelemetryCardStroke, RoundedCornerShape(14.dp))
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Speed,
+                            contentDescription = "Active QoS",
+                            tint = TelemetryCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "ACTIVE QoS / THROUGHPUT",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Mode: ${qosConfig.mode.label}",
+                                fontSize = 10.sp,
+                                color = if (qosConfig.mode == ActiveQosMode.OFF) Color(0xFF94A3B8) else TelemetryCyan
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { DriveTestForegroundService.triggerManualQosTest(context) },
+                        enabled = !isQosRunning,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, TelemetryCyan.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        if (isQosRunning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.5.dp,
+                                color = TelemetryCyan
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Testing", fontSize = 11.sp, color = TelemetryCyan)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = TelemetryCyan,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Run Now", fontSize = 11.sp, color = TelemetryCyan, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val dlValue = latestQos?.downloadMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "--"
+                    val ulValue = latestQos?.uploadMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "--"
+                    val pingValue = latestQos?.pingMs?.let { String.format(Locale.US, "%.1f", it) } ?: "--"
+                    val jitterLossSub = buildString {
+                        append(latestQos?.jitterMs?.let { "Jit ${String.format(Locale.US, "%.1f", it)}ms" } ?: "Jit --")
+                        append(" · ")
+                        append(latestQos?.packetLossPct?.let { "Loss ${String.format(Locale.US, "%.0f", it)}%" } ?: "Loss --")
+                    }
+
+                    Surface(
+                        color = Color(0xFF0F172A),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("DL SPEED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "$dlValue Mbps",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                color = SignalTier1
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = Color(0xFF0F172A),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("UL SPEED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "$ulValue Mbps",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                color = TelemetryCyan
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = Color(0xFF0F172A),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1.2f)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("PING / JITTER", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF94A3B8))
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "$pingValue ms",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                color = Color.White
+                            )
+                            Text(
+                                text = jitterLossSub,
+                                fontSize = 9.sp,
+                                color = Color(0xFF94A3B8),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                val usedMb = sessionQosBytesUsed.toDouble() / (1024.0 * 1024.0)
+                val capMb = qosConfig.sessionDataCapMb.coerceAtLeast(1)
+                val capFraction = (usedMb / capMb.toDouble()).toFloat().coerceIn(0f, 1f)
+                if (isRecording || sessionQosBytesUsed > 0L) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isQosDataCapReached) "Session Cap Reached (Ping-Only)" else "Session QoS Data",
+                            fontSize = 10.sp,
+                            color = if (isQosDataCapReached) SignalTier4 else Color(0xFF94A3B8),
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%.1f / %d MB", usedMb, capMb),
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = Color(0xFFCBD5E1)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { capFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp),
+                        color = if (isQosDataCapReached) SignalTier4 else TelemetryCyan,
+                        trackColor = Color(0xFF1E293B)
+                    )
+                }
+
+                qosStatusMessage?.takeIf { it.isNotBlank() }?.let { statusMsg ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = statusMsg,
+                        fontSize = 10.sp,
+                        color = SignalTier4
+                    )
                 }
             }
         }

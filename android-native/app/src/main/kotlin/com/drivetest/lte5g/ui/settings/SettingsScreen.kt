@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
@@ -61,7 +62,10 @@ import com.drivetest.lte5g.cloud.VehicleIdGenerator
 import com.drivetest.lte5g.cloud.VehicleIdSyncIssue
 import com.drivetest.lte5g.cloud.VehicleIdSyncState
 import com.drivetest.lte5g.cloud.VehicleIdValidationResult
+import com.drivetest.lte5g.model.ActiveQosConfig
+import com.drivetest.lte5g.model.ActiveQosMode
 import com.drivetest.lte5g.model.MeasurementCadence
+import com.drivetest.lte5g.qos.ActiveQosEngine
 import com.drivetest.lte5g.service.DriveTestForegroundService
 import com.drivetest.lte5g.telephony.CellCollector
 import com.drivetest.lte5g.ui.theme.SignalTier1
@@ -210,6 +214,11 @@ fun SettingsScreen(
     }
 
     val cloudConfig by CloudConfigRepository.config.collectAsStateWithLifecycle()
+    val activeQosConfig by CloudConfigRepository.activeQosConfig.collectAsStateWithLifecycle()
+    var customQosUrlInput by remember(activeQosConfig.customBaseUrl) {
+        mutableStateOf(activeQosConfig.customBaseUrl)
+    }
+    var qosUrlSavedHint by remember { mutableStateOf(false) }
     val deviceSuggestedVehicleId = remember { CloudConfigRepository.getDeviceSuggestedVehicleId() }
     var vehicleIdInput by remember { mutableStateOf(cloudConfig.vehicleId) }
     var lastObservedConfigId by remember { mutableStateOf(cloudConfig.vehicleId) }
@@ -1143,6 +1152,201 @@ fun SettingsScreen(
                         color = Color(0xFF94A3B8),
                         lineHeight = 15.sp
                     )
+                }
+            }
+        }
+
+        // Active QoS & Throughput Test Configuration Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = TelemetryCardBg),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, TelemetryCardStroke, RoundedCornerShape(14.dp))
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Speed,
+                        contentDescription = null,
+                        tint = TelemetryCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "ACTIVE QoS & THROUGHPUT TEST",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Measure live Ping, Jitter, Packet Loss, and DL/UL Throughput against Cloudflare Worker or custom QoS server during drive tests.",
+                    fontSize = 11.sp,
+                    color = Color(0xFF94A3B8),
+                    lineHeight = 15.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text("Test Mode", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFCBD5E1))
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ActiveQosMode.entries.forEach { mode ->
+                        val selected = activeQosConfig.mode == mode
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                CloudConfigRepository.updateActiveQosConfig(activeQosConfig.copy(mode = mode))
+                            },
+                            label = {
+                                Text(
+                                    text = mode.shortLabel,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                val defaultDerivedOrigin = remember(cloudConfig.cloudUploadUrl) {
+                    ActiveQosEngine.resolveBaseUrl(null, cloudConfig.cloudUploadUrl) ?: "Not configured"
+                }
+                Text(
+                    text = "QoS Server Base URL (Default: $defaultDerivedOrigin)",
+                    fontSize = 11.sp,
+                    color = Color(0xFF94A3B8)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = customQosUrlInput,
+                        onValueChange = {
+                            customQosUrlInput = it
+                            qosUrlSavedHint = false
+                        },
+                        placeholder = { Text("https://drivetest-noc.workers.dev", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        textStyle = TextStyle(fontSize = 12.sp, color = Color.White)
+                    )
+                    Button(
+                        onClick = {
+                            CloudConfigRepository.updateActiveQosConfig(
+                                activeQosConfig.copy(customBaseUrl = customQosUrlInput.trim())
+                            )
+                            qosUrlSavedHint = true
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Save", fontSize = 12.sp)
+                    }
+                }
+                if (qosUrlSavedHint) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = SignalTier1,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text("QoS endpoint saved", fontSize = 11.sp, color = SignalTier1)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Ping Interval (seconds)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFCBD5E1))
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(5, 10, 15, 30).forEach { sec ->
+                        FilterChip(
+                            selected = activeQosConfig.pingIntervalSec == sec,
+                            onClick = {
+                                CloudConfigRepository.updateActiveQosConfig(activeQosConfig.copy(pingIntervalSec = sec))
+                            },
+                            label = { Text("${sec}s", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Throughput Interval (seconds)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFCBD5E1))
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(15, 30, 60, 120).forEach { sec ->
+                        FilterChip(
+                            selected = activeQosConfig.throughputIntervalSec == sec,
+                            onClick = {
+                                CloudConfigRepository.updateActiveQosConfig(activeQosConfig.copy(throughputIntervalSec = sec))
+                            },
+                            label = { Text("${sec}s", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("DL / UL Burst Size (MB)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFCBD5E1))
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(1 to 1, 2 to 1, 5 to 2, 10 to 5).forEach { (dl, ul) ->
+                        FilterChip(
+                            selected = activeQosConfig.downloadSizeMb == dl && activeQosConfig.uploadSizeMb == ul,
+                            onClick = {
+                                CloudConfigRepository.updateActiveQosConfig(
+                                    activeQosConfig.copy(downloadSizeMb = dl, uploadSizeMb = ul)
+                                )
+                            },
+                            label = { Text("$dl/$ul MB", fontSize = 10.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Session Data Cap (auto-switches to Ping-Only)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFCBD5E1))
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(50, 100, 250, 500).forEach { cap ->
+                        FilterChip(
+                            selected = activeQosConfig.sessionDataCapMb == cap,
+                            onClick = {
+                                CloudConfigRepository.updateActiveQosConfig(activeQosConfig.copy(sessionDataCapMb = cap))
+                            },
+                            label = { Text("$cap MB", fontSize = 10.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

@@ -486,6 +486,26 @@ object KmlExporter {
 
             // Single-SIM balloons stay as before; dual-SIM balloons compare the other slot inline
             val counterpartRow = if (simIndex == 1) sim2ComparisonRow(sample) else ""
+            val qosRow = sample.qos?.let { q ->
+                val parts = mutableListOf<String>()
+                q.downloadMbps?.let { parts.add("DL ${String.format(Locale.US, "%.1f", it)} Mbps") }
+                q.uploadMbps?.let { parts.add("UL ${String.format(Locale.US, "%.1f", it)} Mbps") }
+                q.pingMs?.let { parts.add("Ping ${String.format(Locale.US, "%.1f", it)} ms") }
+                q.jitterMs?.let { parts.add("Jitter ${String.format(Locale.US, "%.1f", it)} ms") }
+                q.packetLossPct?.let { parts.add("Loss ${String.format(Locale.US, "%.1f", it)}%") }
+                if (parts.isNotEmpty()) {
+                    "<tr bgcolor=\"#ecfeff\"><td><b>Active QoS</b></td><td>${escapeHtml(parts.joinToString(" · "))}</td></tr>"
+                } else ""
+            } ?: ""
+            val qosExtendedData = sample.qos?.let { q ->
+                buildString {
+                    q.pingMs?.let { append("\n                <Data name=\"QoS_Ping_ms\"><value>$it</value></Data>") }
+                    q.jitterMs?.let { append("\n                <Data name=\"QoS_Jitter_ms\"><value>$it</value></Data>") }
+                    q.packetLossPct?.let { append("\n                <Data name=\"QoS_Loss_pct\"><value>$it</value></Data>") }
+                    q.downloadMbps?.let { append("\n                <Data name=\"QoS_DL_Mbps\"><value>$it</value></Data>") }
+                    q.uploadMbps?.let { append("\n                <Data name=\"QoS_UL_Mbps\"><value>$it</value></Data>") }
+                }
+            } ?: ""
 
             writer.write("""
         <Placemark>
@@ -504,6 +524,7 @@ object KmlExporter {
                         <tr><td><b>Band / ARFCN</b></td><td>${if (band > 0) "B$band" else "N/A"} / $arfcn</td></tr>
                         <tr bgcolor="#f8fafc"><td><b>Serving Cell PCI</b></td><td>$pci</td></tr>
                         $counterpartRow
+                        $qosRow
                         <tr><td><b>Vehicle Speed</b></td><td>${String.format(Locale.US, "%.1f", sample.speedKmh)} km/h</td></tr>
                         <tr bgcolor="#f8fafc"><td><b>GPS Accuracy</b></td><td>±${String.format(Locale.US, "%.1f", sample.accuracyMeters)} m</td></tr>
                         <tr><td><b>Measurement Cadence</b></td><td>${sample.cadence.label}</td></tr>
@@ -526,7 +547,7 @@ object KmlExporter {
                 <Data name="SINR_dB"><value>$sinr</value></Data>
                 <Data name="Speed_kmh"><value>${sample.speedKmh}</value></Data>
                 <Data name="Accuracy_m"><value>${sample.accuracyMeters}</value></Data>
-                <Data name="Cadence_s"><value>${sample.cadence.intervalMs / 1000}</value></Data>
+                <Data name="Cadence_s"><value>${sample.cadence.intervalMs / 1000}</value></Data>$qosExtendedData
             </ExtendedData>
         </Placemark>""")
         }
@@ -666,7 +687,7 @@ object KmlExporter {
         val hasSim2 = samples.any { it.metricsSim2 != null }
 
         if (hasSim2) {
-            writer.write("Timestamp,DateTime,Latitude,Longitude,Altitude_m,Speed_kmh,Bearing,Accuracy_m,Cadence_s,SIM1_Name,SIM1_RAT,SIM1_Operator,SIM1_PCI,SIM1_ARFCN,SIM1_Band,SIM1_RSRP_dBm,SIM1_RSRQ_dB,SIM1_SINR_dB,SIM1_CQI,SIM1_TAC,SIM1_CellID,SIM2_Name,SIM2_RAT,SIM2_Operator,SIM2_PCI,SIM2_ARFCN,SIM2_Band,SIM2_RSRP_dBm,SIM2_RSRQ_dB,SIM2_SINR_dB,SIM2_CQI,SIM2_TAC,SIM2_CellID\n")
+            writer.write("Timestamp,DateTime,Latitude,Longitude,Altitude_m,Speed_kmh,Bearing,Accuracy_m,Cadence_s,SIM1_Name,SIM1_RAT,SIM1_Operator,SIM1_PCI,SIM1_ARFCN,SIM1_Band,SIM1_RSRP_dBm,SIM1_RSRQ_dB,SIM1_SINR_dB,SIM1_CQI,SIM1_TAC,SIM1_CellID,SIM2_Name,SIM2_RAT,SIM2_Operator,SIM2_PCI,SIM2_ARFCN,SIM2_Band,SIM2_RSRP_dBm,SIM2_RSRQ_dB,SIM2_SINR_dB,SIM2_CQI,SIM2_TAC,SIM2_CellID,Ping_ms,Jitter_ms,Loss_pct,DL_Mbps,UL_Mbps\n")
             for (s in samples) {
                 val dt = displayFormat.format(Date(s.timestamp))
                 val cadenceSec = s.cadence.intervalMs / 1000
@@ -703,10 +724,16 @@ object KmlExporter {
                 val tac2 = m2?.nr?.tac ?: m2?.lte?.tac ?: ""
                 val cellId2 = m2?.nr?.nci ?: m2?.lte?.eci ?: ""
 
-                writer.write("${s.timestamp},$dt,${s.latitude},${s.longitude},${s.altitude},${s.speedKmh},${s.bearing},${s.accuracyMeters},$cadenceSec,$name1,$rat1,$op1,$pci1,$arfcn1,$band1,$rsrp1,$rsrq1,$sinr1,$cqi1,$tac1,$cellId1,$name2,$rat2,$op2,$pci2,$arfcn2,$band2,$rsrp2,$rsrq2,$sinr2,$cqi2,$tac2,$cellId2\n")
+                val pingMs = s.qos?.pingMs ?: ""
+                val jitterMs = s.qos?.jitterMs ?: ""
+                val lossPct = s.qos?.packetLossPct ?: ""
+                val dlMbps = s.qos?.downloadMbps ?: ""
+                val ulMbps = s.qos?.uploadMbps ?: ""
+
+                writer.write("${s.timestamp},$dt,${s.latitude},${s.longitude},${s.altitude},${s.speedKmh},${s.bearing},${s.accuracyMeters},$cadenceSec,$name1,$rat1,$op1,$pci1,$arfcn1,$band1,$rsrp1,$rsrq1,$sinr1,$cqi1,$tac1,$cellId1,$name2,$rat2,$op2,$pci2,$arfcn2,$band2,$rsrp2,$rsrq2,$sinr2,$cqi2,$tac2,$cellId2,$pingMs,$jitterMs,$lossPct,$dlMbps,$ulMbps\n")
             }
         } else {
-            writer.write("Timestamp,DateTime,Latitude,Longitude,Altitude_m,Speed_kmh,Bearing,Accuracy_m,Cadence_s,RAT,PCI,ARFCN,Band,RSRP_dBm,RSRQ_dB,SINR_dB,CQI,TAC,CellID\n")
+            writer.write("Timestamp,DateTime,Latitude,Longitude,Altitude_m,Speed_kmh,Bearing,Accuracy_m,Cadence_s,RAT,PCI,ARFCN,Band,RSRP_dBm,RSRQ_dB,SINR_dB,CQI,TAC,CellID,Ping_ms,Jitter_ms,Loss_pct,DL_Mbps,UL_Mbps\n")
             for (s in samples) {
                 val m = s.metrics
                 val isNr = m.nr != null
@@ -722,8 +749,13 @@ object KmlExporter {
                 val cellId = m.nr?.nci ?: m.lte?.eci ?: ""
                 val dt = displayFormat.format(Date(s.timestamp))
                 val cadenceSec = s.cadence.intervalMs / 1000
+                val pingMs = s.qos?.pingMs ?: ""
+                val jitterMs = s.qos?.jitterMs ?: ""
+                val lossPct = s.qos?.packetLossPct ?: ""
+                val dlMbps = s.qos?.downloadMbps ?: ""
+                val ulMbps = s.qos?.uploadMbps ?: ""
 
-                writer.write("${s.timestamp},$dt,${s.latitude},${s.longitude},${s.altitude},${s.speedKmh},${s.bearing},${s.accuracyMeters},$cadenceSec,$rat,$pci,$arfcn,$band,$rsrp,$rsrq,$sinr,$cqi,$tac,$cellId\n")
+                writer.write("${s.timestamp},$dt,${s.latitude},${s.longitude},${s.altitude},${s.speedKmh},${s.bearing},${s.accuracyMeters},$cadenceSec,$rat,$pci,$arfcn,$band,$rsrp,$rsrq,$sinr,$cqi,$tac,$cellId,$pingMs,$jitterMs,$lossPct,$dlMbps,$ulMbps\n")
             }
         }
         writer.flush()

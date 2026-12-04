@@ -61,6 +61,10 @@ object GisExporter {
             session.avgSinr?.let { trackProps.put("avg_sinr_db", it) }
             session.avgRsrpSim2?.let { trackProps.put("avg_rsrp_sim2_dbm", it) }
             session.avgSinrSim2?.let { trackProps.put("avg_sinr_sim2_db", it) }
+            session.avgPingMs?.let { trackProps.put("avg_ping_ms", it) }
+            session.avgDlMbps?.let { trackProps.put("avg_dl_mbps", it) }
+            session.avgUlMbps?.let { trackProps.put("avg_ul_mbps", it) }
+            if (session.qosBytesUsed > 0L) trackProps.put("qos_bytes_used", session.qosBytesUsed)
             trackFeature.put("properties", trackProps)
 
             features.put(trackFeature)
@@ -142,6 +146,14 @@ object GisExporter {
                 rsrq2?.let { props.put("sim2_rsrq_db", it) }
                 sinr2?.let { props.put("sim2_sinr_db", it) }
                 m2.lte?.cqi?.let { props.put("sim2_cqi", it) }
+            }
+
+            s.qos?.let { q ->
+                q.pingMs?.let { props.put("qos_ping_ms", it) }
+                q.jitterMs?.let { props.put("qos_jitter_ms", it) }
+                q.packetLossPct?.let { props.put("qos_loss_pct", it) }
+                q.downloadMbps?.let { props.put("qos_dl_mbps", it) }
+                q.uploadMbps?.let { props.put("qos_ul_mbps", it) }
             }
 
             pointFeature.put("properties", props)

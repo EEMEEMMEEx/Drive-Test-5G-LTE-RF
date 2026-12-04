@@ -8,6 +8,8 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.util.Log
 import com.drivetest.lte5g.BuildConfig
+import com.drivetest.lte5g.model.ActiveQosConfig
+import com.drivetest.lte5g.model.ActiveQosMode
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -196,6 +198,13 @@ object CloudConfigRepository {
     private const val KEY_VEHICLE_ID_MIGRATED_V2 = "cloud_vehicle_id_migrated_v2"
     private const val KEY_DEVICE_INSTALL_ID = "cloud_device_install_id"
     private const val KEY_UPLOAD_STATUS_PREFIX = "upload_status_session_"
+    private const val KEY_QOS_MODE = "qos_mode"
+    private const val KEY_QOS_CUSTOM_BASE_URL = "qos_custom_base_url"
+    private const val KEY_QOS_PING_INTERVAL_SEC = "qos_ping_interval_sec"
+    private const val KEY_QOS_THROUGHPUT_INTERVAL_SEC = "qos_throughput_interval_sec"
+    private const val KEY_QOS_DOWNLOAD_MB = "qos_download_mb"
+    private const val KEY_QOS_UPLOAD_MB = "qos_upload_mb"
+    private const val KEY_QOS_SESSION_CAP_MB = "qos_session_cap_mb"
 
     const val DUPLICATE_ERROR_MESSAGE = "This Vehicle ID is already used by another device"
 
@@ -262,6 +271,9 @@ object CloudConfigRepository {
 
     private val _sessionStatuses = MutableStateFlow<Map<Long, CloudUploadStatus>>(emptyMap())
     val sessionStatuses: StateFlow<Map<Long, CloudUploadStatus>> = _sessionStatuses.asStateFlow()
+
+    private val _activeQosConfig = MutableStateFlow(ActiveQosConfig())
+    val activeQosConfig: StateFlow<ActiveQosConfig> = _activeQosConfig.asStateFlow()
 
     fun init(context: Context) {
         val appContext = context.applicationContext
@@ -468,6 +480,23 @@ object CloudConfigRepository {
             }
         }
         _sessionStatuses.value = statusMap
+
+        val qosMode = try {
+            ActiveQosMode.valueOf(sp.getString(KEY_QOS_MODE, ActiveQosMode.OFF.name) ?: ActiveQosMode.OFF.name)
+        } catch (_: Exception) {
+            ActiveQosMode.OFF
+        }
+        _activeQosConfig.value = sanitizeQosConfig(
+            ActiveQosConfig(
+                mode = qosMode,
+                customBaseUrl = sp.getString(KEY_QOS_CUSTOM_BASE_URL, "") ?: "",
+                pingIntervalSec = sp.getInt(KEY_QOS_PING_INTERVAL_SEC, 10),
+                throughputIntervalSec = sp.getInt(KEY_QOS_THROUGHPUT_INTERVAL_SEC, 30),
+                downloadSizeMb = sp.getInt(KEY_QOS_DOWNLOAD_MB, 2),
+                uploadSizeMb = sp.getInt(KEY_QOS_UPLOAD_MB, 1),
+                sessionDataCapMb = sp.getInt(KEY_QOS_SESSION_CAP_MB, 100)
+            )
+        )
     }
 
     private fun parseSyncState(raw: String?): VehicleIdSyncState {
@@ -1164,6 +1193,30 @@ object CloudConfigRepository {
         return _sessionStatuses.value[sessionId] ?: CloudUploadStatus.NONE
     }
 
+    fun updateActiveQosConfig(config: ActiveQosConfig) {
+        val sanitized = sanitizeQosConfig(config)
+        _activeQosConfig.value = sanitized
+        prefs?.edit()?.apply {
+            putString(KEY_QOS_MODE, sanitized.mode.name)
+            putString(KEY_QOS_CUSTOM_BASE_URL, sanitized.customBaseUrl)
+            putInt(KEY_QOS_PING_INTERVAL_SEC, sanitized.pingIntervalSec)
+            putInt(KEY_QOS_THROUGHPUT_INTERVAL_SEC, sanitized.throughputIntervalSec)
+            putInt(KEY_QOS_DOWNLOAD_MB, sanitized.downloadSizeMb)
+            putInt(KEY_QOS_UPLOAD_MB, sanitized.uploadSizeMb)
+            putInt(KEY_QOS_SESSION_CAP_MB, sanitized.sessionDataCapMb)
+            apply()
+        }
+    }
+
+    private fun sanitizeQosConfig(raw: ActiveQosConfig): ActiveQosConfig = raw.copy(
+        customBaseUrl = raw.customBaseUrl.trim(),
+        pingIntervalSec = raw.pingIntervalSec.coerceIn(5, 60),
+        throughputIntervalSec = raw.throughputIntervalSec.coerceIn(15, 300),
+        downloadSizeMb = raw.downloadSizeMb.coerceIn(1, 10),
+        uploadSizeMb = raw.uploadSizeMb.coerceIn(1, 5),
+        sessionDataCapMb = raw.sessionDataCapMb.coerceIn(10, 2000)
+    )
+
     fun resetForTesting() {
         prefs = null
         inMemoryInstallId = null
@@ -1197,6 +1250,7 @@ object CloudConfigRepository {
             isUserEditedVehicleId = false
         )
         _sessionStatuses.value = emptyMap()
+        _activeQosConfig.value = ActiveQosConfig()
     }
 
     internal fun setConfigForTesting(config: CloudConfig, installId: String? = null) {

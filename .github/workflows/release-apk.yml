@@ -1,0 +1,137 @@
+name: Release Signed APK
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag matching android-native/app/build.gradle.kts versionName (e.g. v1.18.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build & Publish Signed APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag and validate versionName
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid release tag '$TAG'. Expected format vX.Y.Z"
+            exit 1
+          fi
+          TAG_VERSION="${TAG#v}"
+          GRADLE_VERSION="$(grep -E 'versionName\s*=\s*"' android-native/app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          if [[ -z "$GRADLE_VERSION" ]]; then
+            echo "::error::Could not parse versionName from android-native/app/build.gradle.kts"
+            exit 1
+          fi
+          if [[ "$TAG_VERSION" != "$GRADLE_VERSION" ]]; then
+            echo "::error::Tag version ($TAG_VERSION) does not match Gradle versionName ($GRADLE_VERSION)"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$GRADLE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "apk_name=DriveTest-LTE-5G-v${GRADLE_VERSION}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Validate required signing and build secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: |
+          missing=()
+          [[ -z "$RELEASE_KEYSTORE_BASE64" ]] && missing+=("RELEASE_KEYSTORE_BASE64")
+          [[ -z "$RELEASE_KEYSTORE_PASSWORD" ]] && missing+=("RELEASE_KEYSTORE_PASSWORD")
+          [[ -z "$RELEASE_KEY_ALIAS" ]] && missing+=("RELEASE_KEY_ALIAS")
+          [[ -z "$RELEASE_KEY_PASSWORD" ]] && missing+=("RELEASE_KEY_PASSWORD")
+          [[ -z "$MAPS_API_KEY" ]] && missing+=("MAPS_API_KEY")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required GitHub Actions secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -x "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          KEYSTORE_PATH="${{ runner.temp }}/release.keystore"
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded keystore is empty"
+            exit 1
+          fi
+
+      - name: Test, guard, and assemble signed Release APK
+        working-directory: android-native
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
+          FIREBASE_AUTH_TOKEN: ${{ secrets.FIREBASE_AUTH_TOKEN }}
+          CLOUD_UPLOAD_URL: ${{ secrets.CLOUD_UPLOAD_URL }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest :app:guardNoDriveToken :app:assembleRelease --stacktrace
+
+      - name: Package APK and SHA-256 checksum for OTA updater
+        env:
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
+        run: |
+          RELEASE_DIR="release-artifacts"
+          mkdir -p "$RELEASE_DIR"
+          cp android-native/app/build/outputs/apk/release/app-release.apk "${RELEASE_DIR}/${APK_NAME}"
+          (
+            cd "$RELEASE_DIR"
+            sha256sum "${APK_NAME}" > "${APK_NAME}.sha256"
+            cat "${APK_NAME}.sha256"
+          )
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: DriveTest LTE/5G ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-artifacts/${{ steps.version.outputs.apk_name }}
+            release-artifacts/${{ steps.version.outputs.apk_name }}.sha256
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/release.keystore"

@@ -7,6 +7,7 @@ import com.drivetest.lte5g.model.DriveTestSample
 import com.drivetest.lte5g.model.DriveTestSession
 import com.drivetest.lte5g.model.LteMetrics
 import com.drivetest.lte5g.model.NrMetrics
+import com.drivetest.lte5g.model.QosMetrics
 import com.drivetest.lte5g.model.RatLockMode
 import com.drivetest.lte5g.model.RatType
 import kotlinx.coroutines.CoroutineDispatcher
@@ -165,6 +166,16 @@ object CloudTelemetrySyncManager {
         }
     }
 
+    private fun putQosFields(root: JSONObject, qos: QosMetrics) {
+        qos.pingMs?.let { root.put("pingMs", it) }
+        qos.jitterMs?.let { root.put("jitterMs", it) }
+        qos.packetLossPct?.let { root.put("lossPct", it) }
+        qos.downloadMbps?.let { root.put("dlMbps", it) }
+        qos.uploadMbps?.let { root.put("ulMbps", it) }
+        if (qos.measuredAt > 0L) root.put("qosAt", qos.measuredAt)
+        qos.throughputMeasuredAt?.let { root.put("qosTpAt", it) }
+    }
+
     /**
      * Build the JSON payload for the live vehicle status node (/fleet/vehicles/{vehicleId}).
      */
@@ -202,6 +213,7 @@ object CloudTelemetrySyncManager {
 
             // Dual-SIM secondary info
             sample.metricsSim2?.let { putSim2Fields(this, it, includeExtendedFields = false) }
+            sample.qos?.let { putQosFields(this, it) }
 
             put("sampleCount", session.samples.size + 1)
             put("alertState", alertState)
@@ -250,6 +262,7 @@ object CloudTelemetrySyncManager {
 
             // Dual-SIM secondary RF fields (omitted cleanly on single-SIM devices)
             sample.metricsSim2?.let { putSim2Fields(this, it, includeExtendedFields = true) }
+            sample.qos?.let { putQosFields(this, it) }
         }
         return root.toString()
     }
@@ -334,6 +347,10 @@ object CloudTelemetrySyncManager {
             operator?.let { put("operator", it) }
             put("rat", rat)
             avgRsrp?.let { put("avgRsrp", it) }
+            session.avgPingMs?.let { put("avgPingMs", it) }
+            session.avgDlMbps?.let { put("avgDlMbps", it) }
+            session.avgUlMbps?.let { put("avgUlMbps", it) }
+            if (session.qosBytesUsed > 0L) put("qosBytesUsed", session.qosBytesUsed)
             put("isRecording", isRecording)
         }
         return root.toString()
@@ -793,6 +810,8 @@ object CloudTelemetrySyncManager {
             )
         } else null
 
+        val qosMetrics = parseQosFromTrailPoint(tp)
+
         return DriveTestSample(
             id = sampleId,
             sessionId = sessionId,
@@ -806,7 +825,30 @@ object CloudTelemetrySyncManager {
             metrics = sim1Metrics,
             metricsSim2 = sim2Metrics,
             cadence = cadence,
-            simDisplayName = sim1Metrics.simDisplayName
+            simDisplayName = sim1Metrics.simDisplayName,
+            qos = qosMetrics
+        )
+    }
+
+    private fun parseQosFromTrailPoint(tp: JSONObject): QosMetrics? {
+        val pingMs = if (tp.has("pingMs") && !tp.isNull("pingMs")) tp.optDouble("pingMs").takeIf { it.isFinite() } else null
+        val jitterMs = if (tp.has("jitterMs") && !tp.isNull("jitterMs")) tp.optDouble("jitterMs").takeIf { it.isFinite() } else null
+        val lossPct = if (tp.has("lossPct") && !tp.isNull("lossPct")) tp.optDouble("lossPct").takeIf { it.isFinite() } else null
+        val dlMbps = if (tp.has("dlMbps") && !tp.isNull("dlMbps")) tp.optDouble("dlMbps").takeIf { it.isFinite() } else null
+        val ulMbps = if (tp.has("ulMbps") && !tp.isNull("ulMbps")) tp.optDouble("ulMbps").takeIf { it.isFinite() } else null
+        if (pingMs == null && jitterMs == null && lossPct == null && dlMbps == null && ulMbps == null) {
+            return null
+        }
+        val measuredAt = tp.optLong("qosAt", tp.optLong("ts", 0L))
+        val throughputMeasuredAt = if (tp.has("qosTpAt") && !tp.isNull("qosTpAt")) tp.optLong("qosTpAt") else null
+        return QosMetrics(
+            pingMs = pingMs,
+            jitterMs = jitterMs,
+            packetLossPct = lossPct,
+            downloadMbps = dlMbps,
+            uploadMbps = ulMbps,
+            measuredAt = measuredAt,
+            throughputMeasuredAt = throughputMeasuredAt
         )
     }
 

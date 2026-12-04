@@ -57,7 +57,8 @@ private fun qualityColorFor(key: Int): Color = when (key) {
 /** Maps a legend key to a map color under the selected [RouteColorMode]. */
 @Composable
 private fun routeColorFor(mode: RouteColorMode, key: Int): Color = when (mode) {
-    RouteColorMode.RSRP, RouteColorMode.RSRQ, RouteColorMode.SINR -> qualityColorFor(key)
+    RouteColorMode.RSRP, RouteColorMode.RSRQ, RouteColorMode.SINR,
+    RouteColorMode.THROUGHPUT, RouteColorMode.LATENCY -> qualityColorFor(key)
     RouteColorMode.TECHNOLOGY -> when (key) {
         1 -> TechNrSa
         2 -> TechNrNsa
