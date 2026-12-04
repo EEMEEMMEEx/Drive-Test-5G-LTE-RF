@@ -157,4 +157,217 @@
     <string name="analytics_error_desc">Failed to load or process drive test samples (%1$s).</string>
     <string name="analytics_error_unknown">unexpected error</string>
     <string name="analytics_action_retry">Retry</string>
+
+    <!-- Route Map Live Recording Panel -->
+    <string name="map_badge_live">LIVE</string>
+    <string name="map_badge_paused">PAUSED</string>
+    <string name="map_badge_saved">SAVED</string>
+    <string name="map_badge_ready">READY</string>
+    <string name="map_session_fallback_title">Route Map</string>
+    <string name="map_points_short">%1$s pts</string>
+    <string name="map_speed_live_tag">Live GPS</string>
+
+    <string name="map_unit_kmh">km/h</string>
+    <string name="map_unit_m">m</string>
+    <string name="map_unit_km">km</string>
+    <string name="map_unit_dbm">dBm</string>
+    <string name="map_unit_db">dB</string>
+    <string name="map_unit_mbps">Mbps</string>
+    <string name="map_unit_ms">ms</string>
+
+    <string name="map_severity_good">Good</string>
+    <string name="map_severity_fair">Fair</string>
+    <string name="map_severity_poor">Poor</string>
+    <string name="map_severity_bad">Bad</string>
+    <string name="map_severity_na">N/A</string>
+
+    <string name="map_gps_ok">GPS OK</string>
+    <string name="map_gps_ok_accuracy">GPS ±%1$dm</string>
+    <string name="map_gps_weak">GPS Weak</string>
+    <string name="map_gps_waiting">Waiting GPS</string>
+    <string name="map_gps_denied">GPS Off</string>
+
+    <string name="map_rat_nr_sa">5G SA</string>
+    <string name="map_rat_nr_nsa">5G NSA</string>
+    <string name="map_rat_lte">LTE</string>
+    <string name="map_rat_unknown">No Signal</string>
+
+    <string name="map_state_no_gps_permission">Location permission is required to record route coordinates.</string>
+    <string name="map_state_waiting_gps">Acquiring GPS fix… move to an open area for a faster lock.</string>
+    <string name="map_state_weak_gps">GPS signal is weak or stale; points pause until accuracy recovers.</string>
+    <string name="map_state_idle_hint">No active route loaded. Tap Start Drive Test to begin live RF recording.</string>
+
+    <string name="map_mode_rsrp">RSRP</string>
+    <string name="map_mode_rsrq">RSRQ</string>
+    <string name="map_mode_sinr">SINR</string>
+    <string name="map_mode_tech">TECH</string>
+    <string name="map_mode_speed">SPEED</string>
+    <string name="map_mode_throughput">DL MBPS</string>
+    <string name="map_mode_latency">PING</string>
+
+    <string name="map_legend_rsrp_1">≥-85</string>
+    <string name="map_legend_rsrp_2">-95</string>
+    <string name="map_legend_rsrp_3">-105</string>
+    <string name="map_legend_rsrp_4">-115</string>
+    <string name="map_legend_rsrp_5">&lt;-115</string>
+    <string name="map_legend_rsrq_1">≥-10</string>
+    <string name="map_legend_rsrq_2">-15</string>
+    <string name="map_legend_rsrq_3">-19</string>
+    <string name="map_legend_rsrq_5">&lt;-19</string>
+    <string name="map_legend_sinr_1">≥20</string>
+    <string name="map_legend_sinr_2">13–20</string>
+    <string name="map_legend_sinr_3">5–13</string>
+    <string name="map_legend_sinr_4">0–5</string>
+    <string name="map_legend_sinr_5">&lt;0</string>
+    <string name="map_legend_speed_1">&lt;20</string>
+    <string name="map_legend_speed_2">20–40</string>
+    <string name="map_legend_speed_3">40–60</string>
+    <string name="map_legend_speed_4">60–80</string>
+    <string name="map_legend_speed_5">≥80</string>
+    <string name="map_legend_dl_1">≥100</string>
+    <string name="map_legend_dl_2">50–100</string>
+    <string name="map_legend_dl_3">20–50</string>
+    <string name="map_legend_dl_4">5–20</string>
+    <string name="map_legend_dl_5">&lt;5</string>
+    <string name="map_legend_ping_1">≤20ms</string>
+    <string name="map_legend_ping_2">20–40</string>
+    <string name="map_legend_ping_3">40–80</string>
+    <string name="map_legend_ping_4">80–150</string>
+    <string name="map_legend_ping_5">&gt;150</string>
+
+    <string name="map_stat_dist">DIST</string>
+    <string name="map_stat_time">TIME</string>
+    <string name="map_stat_rsrp_avg">RSRP AVG</string>
+    <string name="map_stat_sinr_avg">SINR AVG</string>
+
+    <string name="map_action_start_recording">Start Drive Test</string>
+    <string name="map_action_start_short">Start</string>
+    <string name="map_action_pause">Pause</string>
+    <string name="map_action_resume">Resume</string>
+    <string name="map_action_add_marker">Marker</string>
+    <string name="map_action_marker_with_count">Marker (%1$d)</string>
+    <string name="map_action_stop_save">Stop &amp; Save</string>
+    <string name="map_action_cancel">Cancel</string>
+    <string name="map_action_enable_gps">Enable GPS</string>
+
+    <string name="map_stop_confirm_title">Stop &amp; Save Recording?</string>
+    <string name="map_stop_confirm_message">Finish \"%1$s\" and save %2$s points (%3$s · %4$s)?</string>
+    <string name="map_marker_added_toast">Marker #%1$d pinned on route</string>
+    <string name="map_marker_pin_title">Marker #%1$d</string>
+    <string name="map_marker_count_chip">%1$d pins</string>
+
+    <string name="map_layer_sim1">SIM 1</string>
+    <string name="map_layer_sim2">SIM 2</string>
+    <string name="map_layer_sites_import">+ Sites CSV</string>
+    <string name="map_layer_sites_count">Sites (%1$d)</string>
+    <string name="map_sites_csv_empty">No valid cell sites in CSV</string>
+    <string name="map_sites_csv_loaded">Loaded &amp; synced %1$d sectors</string>
+    <string name="map_sites_csv_failed">Failed to read CSV: %1$s</string>
+
+    <string name="map_alert_swap">SWAP / BACK-LOBE</string>
+    <string name="map_alert_overshoot">OVERSHOOTING</string>
+    <string name="map_alert_serving_detail">SIM %1$d · %2$s: %3$s (PCI %4$d) · %5$s km · Δ%6$d°</string>
+
+    <string name="map_vehicle_marker_title">Vehicle Position</string>
+    <string name="map_end_marker_title">End Position</string>
+    <string name="map_start_marker_title">START</string>
+    <string name="map_start_marker_snippet">Route start</string>
+    <string name="map_end_marker_snippet">Route end</string>
+
+    <string name="map_a11y_speed_value">Speed %1$s %2$s</string>
+    <string name="map_a11y_metric_reading">%1$s %2$s, %3$s</string>
+    <string name="map_a11y_gps_status">GPS status: %1$s</string>
+    <string name="map_a11y_network_status">Network: %1$s</string>
+    <string name="map_a11y_chip_selected">%1$s color mode, selected</string>
+    <string name="map_a11y_chip_unselected">%1$s color mode</string>
+    <string name="map_a11y_expand_panel">Expand recording panel</string>
+    <string name="map_a11y_collapse_panel">Collapse recording panel</string>
+    <string name="map_a11y_sheet_collapsed">Recording panel collapsed. Double tap or swipe up to expand.</string>
+    <string name="map_a11y_sheet_half">Recording panel half expanded. Double tap or swipe to adjust height.</string>
+    <string name="map_a11y_sheet_expanded">Recording panel expanded. Double tap or swipe down to collapse.</string>
+
+    <!-- Active QoS / Throughput Feature -->
+    <string name="qos_dashboard_title">ACTIVE QoS / THROUGHPUT</string>
+    <string name="qos_dashboard_mode_only">Mode: %1$s</string>
+    <string name="qos_dashboard_mode_with_host">Mode: %1$s · %2$s</string>
+    <string name="qos_settings_title">ACTIVE QoS &amp; THROUGHPUT TEST</string>
+    <string name="qos_settings_subtitle">Measure live Ping, Jitter, Packet Loss, and DL/UL Throughput against a Cloudflare Worker or custom HTTPS QoS server during drive tests.</string>
+    <string name="qos_settings_test_mode">Test Mode</string>
+    <string name="qos_settings_url_label">QoS Server Base URL</string>
+    <string name="qos_settings_ping_interval">Ping Interval (seconds)</string>
+    <string name="qos_settings_throughput_interval">Throughput Interval (seconds)</string>
+    <string name="qos_settings_burst_size">DL / UL Burst Size (MB)</string>
+    <string name="qos_settings_session_cap">Session Data Cap (auto-switches to Ping-Only)</string>
+
+    <string name="qos_mode_off">Off</string>
+    <string name="qos_mode_ping_only">Ping Only</string>
+    <string name="qos_mode_ping_short">Ping</string>
+    <string name="qos_mode_ping_dl_ul_short">Ping+DL/UL</string>
+    <string name="qos_mode_ping_dl_ul_full">Ping + Throughput</string>
+
+    <string name="qos_status_good">Good</string>
+    <string name="qos_status_fair">Fair</string>
+    <string name="qos_status_poor">Poor</string>
+    <string name="qos_status_idle">Ready</string>
+    <string name="qos_placeholder_dash">--</string>
+
+    <string name="qos_tile_dl_speed">DL SPEED</string>
+    <string name="qos_tile_ul_speed">UL SPEED</string>
+    <string name="qos_tile_ping_jitter">PING / JITTER</string>
+    <string name="qos_ping_jitter_loss_fmt">Jit %1$s · Loss %2$s</string>
+
+    <string name="qos_action_run_now">Run Now</string>
+    <string name="qos_action_testing">Testing…</string>
+    <string name="qos_action_go_to_settings">Go to Settings</string>
+    <string name="qos_action_test_connection">Test connection</string>
+    <string name="qos_action_save">Save</string>
+    <string name="qos_action_paste_url">Paste URL from clipboard</string>
+    <string name="qos_action_clear_url">Clear URL</string>
+
+    <string name="qos_warning_configure_url">Configure an HTTPS Worker or QoS Server URL in Settings first.</string>
+    <string name="qos_warning_invalid_scheme">QoS URL must use https:// for secure testing.</string>
+    <string name="qos_warning_invalid_url">Saved QoS URL is invalid. Update it in Settings.</string>
+    <string name="qos_warning_run_disabled_hint">Run Now is disabled until a valid HTTPS URL is saved.</string>
+
+    <string name="qos_url_placeholder">https://example.workers.dev</string>
+    <string name="qos_url_status_active">Active: %1$s</string>
+    <string name="qos_url_status_default">Default: %1$s</string>
+    <string name="qos_url_status_not_configured">Not configured</string>
+    <string name="qos_url_error_https_required">URL must start with https:// (http:// is not allowed).</string>
+    <string name="qos_url_error_invalid">Enter a valid HTTPS URL, e.g. https://worker.example.dev</string>
+    <string name="qos_url_valid_unsaved">Normalized URL: %1$s (tap Save to apply)</string>
+    <string name="qos_unsaved_badge">Unsaved</string>
+
+    <string name="qos_snackbar_saved">Saved QoS URL: %1$s</string>
+    <string name="qos_snackbar_cleared">Custom QoS URL cleared</string>
+    <string name="qos_snackbar_clipboard_empty">Clipboard is empty</string>
+
+    <string name="qos_test_conn_success">Connected · %1$s ms (%2$s)</string>
+    <string name="qos_test_conn_failed">Connection failed · %1$s</string>
+
+    <string name="qos_run_in_progress">Running Active QoS test…</string>
+    <string name="qos_run_success">Last test succeeded at %1$s</string>
+    <string name="qos_run_success_host">Last test succeeded at %1$s · %2$s</string>
+    <string name="qos_run_error_probe">QoS probe failed (%1$s). Check server or signal.</string>
+    <string name="qos_run_error_network">QoS network error: %1$s</string>
+
+    <string name="qos_last_run_fmt">Last run: %1$s</string>
+    <string name="qos_sparkline_dl_title">DL Trend (%1$d runs)</string>
+    <string name="qos_sparkline_ping_title">Ping Trend (%1$d runs)</string>
+
+    <string name="qos_cap_session_label">Session QoS Data</string>
+    <string name="qos_cap_near_label">Near Session Data Cap</string>
+    <string name="qos_cap_reached_label">Session Cap Reached (Ping-Only)</string>
+    <string name="qos_cap_usage_fmt">%1$s / %2$d MB (%3$d%%)</string>
+    <string name="qos_cap_near_hint">Approaching data cap — throughput will auto-switch to Ping-Only at 100%%.</string>
+
+    <string name="qos_unit_sec_short">s</string>
+    <string name="qos_unit_mb">MB</string>
+
+    <string name="qos_a11y_option_selected">%1$s: %2$s, selected</string>
+    <string name="qos_a11y_option_unselected">%1$s: %2$s</string>
+    <string name="qos_a11y_run_now_ready">Run Active QoS test now</string>
+    <string name="qos_a11y_run_now_running">Active QoS test is running</string>
+    <string name="qos_a11y_run_now_disabled_url">Run Now disabled. Configure a valid HTTPS QoS URL in Settings first.</string>
+    <string name="qos_a11y_tile_metric">%1$s %2$s, %3$s, %4$s</string>
 </resources>

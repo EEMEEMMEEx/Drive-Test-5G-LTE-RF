@@ -1,6 +1,7 @@
 package com.drivetest.lte5g.qos
 
 import com.drivetest.lte5g.cloud.CloudConfig
+import com.drivetest.lte5g.cloud.CloudConfigRepository
 import com.drivetest.lte5g.cloud.CloudTelemetrySyncManager
 import com.drivetest.lte5g.data.SessionRepository
 import com.drivetest.lte5g.model.CellMetrics
@@ -60,6 +61,77 @@ class ActiveQosEngineTest {
             ActiveQosEngine.resolveBaseUrl("qos.local:8443/", null)
         )
         assertNull(ActiveQosEngine.resolveBaseUrl("", ""))
+    }
+
+    @Test
+    fun resolveBaseUrl_handlesTrailingSlashWhitespaceAndNewlinesAndRequiresHttps() {
+        // Reproduces wrapped/pasted URL with newline and trailing whitespace/slash returning null
+        assertEquals(
+            "https://drivetest-noc.workers.dev",
+            ActiveQosEngine.resolveBaseUrl("  https://drivetest-noc.workers\n.dev/  ", null)
+        )
+        assertEquals(
+            "https://drivetest-noc.workers.dev",
+            ActiveQosEngine.resolveBaseUrl("https://drivetest-noc.workers.dev///", null)
+        )
+        // Must reject insecure http:// scheme
+        assertNull(ActiveQosEngine.resolveBaseUrl("http://drivetest-noc.workers.dev", null))
+        assertNull(ActiveQosEngine.resolveBaseUrl("ftp://drivetest-noc.workers.dev", null))
+        assertEquals(
+            QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_SCHEME),
+            ActiveQosEngine.validateBaseUrl("http://drivetest-noc.workers.dev")
+        )
+        assertEquals(
+            QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_URL),
+            ActiveQosEngine.validateBaseUrl("https://not-a-host")
+        )
+    }
+
+    @Test
+    fun cloudConfigRepository_updatesReactiveEndpointStateImmediatelyOnSave() {
+        CloudConfigRepository.resetForTesting()
+        assertFalse(CloudConfigRepository.qosEndpointState.value.isValid)
+        assertEquals(QosEndpointSource.NONE, CloudConfigRepository.qosEndpointState.value.source)
+
+        // Saving wrapped HTTPS URL normalizes and updates reactive StateFlow immediately
+        val saved = CloudConfigRepository.saveCustomQosBaseUrl("  https://drivetest-noc.workers\n.dev/  ")
+        assertTrue(saved is QosUrlValidationResult.Valid)
+        assertEquals("https://drivetest-noc.workers.dev", CloudConfigRepository.activeQosConfig.value.customBaseUrl)
+        assertTrue(CloudConfigRepository.qosEndpointState.value.isValid)
+        assertEquals(QosEndpointSource.CUSTOM, CloudConfigRepository.qosEndpointState.value.source)
+        assertEquals("drivetest-noc.workers.dev", CloudConfigRepository.qosEndpointState.value.host)
+
+        // Attempting to save invalid http:// URL is rejected and does NOT overwrite persisted valid URL
+        val rejected = CloudConfigRepository.saveCustomQosBaseUrl("http://insecure.example.com")
+        assertEquals(QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_SCHEME), rejected)
+        assertEquals("https://drivetest-noc.workers.dev", CloudConfigRepository.qosEndpointState.value.resolvedUrl)
+
+        // Clearing custom URL clears endpoint when no worker fallback exists
+        val cleared = CloudConfigRepository.saveCustomQosBaseUrl("")
+        assertTrue(cleared is QosUrlValidationResult.Valid)
+        assertFalse(CloudConfigRepository.qosEndpointState.value.isValid)
+        CloudConfigRepository.resetForTesting()
+    }
+
+    @Test
+    fun testConnection_reportsLatencyOnSuccessAndErrorsOnFailure() {
+        val okTransport = FakeQosTransport(pingResults = listOf(QosPingProbeResult(true, 23.46)))
+        val okEngine = ActiveQosEngine(transport = okTransport, clockMs = { 1700000000000L })
+        val okRes = okEngine.testConnection("https://drivetest-noc.workers.dev/")
+        assertTrue(okRes.ok)
+        assertEquals(23.5, okRes.latencyMs!!, 0.01)
+        assertEquals("drivetest-noc.workers.dev", okRes.host)
+        assertEquals("https://drivetest-noc.workers.dev/api/qos/ping?seq=0&t=1700000000000", okTransport.calledUrls.first())
+
+        val failTransport = FakeQosTransport(pingResults = listOf(QosPingProbeResult(false, null, "HTTP 503")))
+        val failEngine = ActiveQosEngine(transport = failTransport, clockMs = { 1700000000000L })
+        val failRes = failEngine.testConnection("https://drivetest-noc.workers.dev")
+        assertFalse(failRes.ok)
+        assertEquals("HTTP 503", failRes.error)
+
+        val invalidRes = okEngine.testConnection("http://drivetest-noc.workers.dev")
+        assertFalse(invalidRes.ok)
+        assertEquals(QosUrlValidationError.INVALID_SCHEME, invalidRes.validationError)
     }
 
     @Test

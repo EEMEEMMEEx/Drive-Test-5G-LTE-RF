@@ -1,33 +1,48 @@
 package com.drivetest.lte5g.ui.map
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.drivetest.lte5g.R
 import com.drivetest.lte5g.data.CellSiteRepository
@@ -43,50 +59,37 @@ import com.drivetest.lte5g.data.analytics.ProblemSeverity
 import com.drivetest.lte5g.export.CellSiteOverlay
 import com.drivetest.lte5g.export.ServingLinkStatus
 import com.drivetest.lte5g.service.DriveTestForegroundService
-import com.drivetest.lte5g.ui.theme.*
+import com.drivetest.lte5g.ui.theme.SignalTier1
+import com.drivetest.lte5g.ui.theme.SignalTier4
+import com.drivetest.lte5g.ui.theme.SignalTier5
+import com.drivetest.lte5g.ui.theme.TelemetryCardBg
+import com.drivetest.lte5g.ui.theme.TelemetryCyan
 import com.google.android.gms.location.LocationServices
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.*
 import com.google.android.gms.maps.model.BitmapDescriptor
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.Polygon
+import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import java.util.Locale
 
-/** Resolves the quality tier (1..5) to a color, shared by RSRP / RSRQ / SINR modes. */
-private fun qualityColorFor(key: Int): Color = when (key) {
-    1 -> SignalTier1
-    2 -> SignalTier2
-    3 -> SignalTier3
-    4 -> SignalTier4
-    else -> SignalTier5
-}
-
-/** Maps a legend key to a map color under the selected [RouteColorMode]. */
-@Composable
-private fun routeColorFor(mode: RouteColorMode, key: Int): Color = when (mode) {
-    RouteColorMode.RSRP, RouteColorMode.RSRQ, RouteColorMode.SINR,
-    RouteColorMode.THROUGHPUT, RouteColorMode.LATENCY -> qualityColorFor(key)
-    RouteColorMode.TECHNOLOGY -> when (key) {
-        1 -> TechNrSa
-        2 -> TechNrNsa
-        3 -> TechLte
-        else -> TechUnknown
-    }
-    RouteColorMode.SPEED -> when (key) {
-        1 -> SpeedTier1
-        2 -> SpeedTier2
-        3 -> SpeedTier3
-        4 -> SpeedTier4
-        else -> SpeedTier5
-    }
-}
+private val PinMarkerColor = Color(0xFFF59E0B)
 
 @Composable
 private fun circleMarkerIcon(tint: Color): BitmapDescriptor {
     val argb = tint.toArgb()
     val bitmap = remember(argb) {
         val size = 48
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(size, size)
         val canvas = Canvas(bmp)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = argb
@@ -110,19 +113,97 @@ fun DriveTestMapScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        configuration.locales[0] ?: Locale.getDefault()
+    }
+
+    // Discrete states (immediate UI responsiveness)
     val isRecording by DriveTestForegroundService.isRecording.collectAsStateWithLifecycle()
-    val latestSample by DriveTestForegroundService.latestSample.collectAsStateWithLifecycle()
+    val isPaused by DriveTestForegroundService.isPaused.collectAsStateWithLifecycle()
     val isDualSimMode by DriveTestForegroundService.isDualSimMode.collectAsStateWithLifecycle()
     val activeSession by SessionRepository.activeSession.collectAsStateWithLifecycle()
     val selectedSession by SessionRepository.selectedSessionForMap.collectAsStateWithLifecycle()
     val mapFocusPoint by SessionRepository.mapFocusPoint.collectAsStateWithLifecycle()
     val cellSites by CellSiteRepository.sites.collectAsStateWithLifecycle()
 
-    // Map UI state
-    var colorMode by remember { mutableStateOf(RouteColorMode.RSRP) }
-    var showSim1 by remember { mutableStateOf(true) }
-    var showSim2 by remember { mutableStateOf(true) }
-    var showCellSites by remember { mutableStateOf(true) }
+    // High-frequency live telemetry throttled to ~1 Hz off the main thread for 60fps UI stability.
+    // The first combined flow emission passes through throttleLatest immediately without blocking.
+    val throttledSnapshot by produceState(
+        initialValue = RawLiveTelemetrySnapshot(
+            session = if (isRecording) activeSession else (selectedSession ?: activeSession),
+            latestSample = null,
+            liveMetrics = null,
+            sampleCount = (if (isRecording) activeSession else (selectedSession ?: activeSession))?.samples?.size ?: 0,
+            lastSampleTimestamp = null,
+            isGpsStale = false,
+            distanceMeters = 0.0,
+            durationMs = 0L,
+            avgRsrp = null,
+            avgSinr = null
+        )
+    ) {
+        combine(
+            DriveTestForegroundService.isRecording,
+            SessionRepository.activeSession,
+            SessionRepository.selectedSessionForMap,
+            DriveTestForegroundService.latestSample,
+            DriveTestForegroundService.liveMetrics,
+            DriveTestForegroundService.isGpsStale
+        ) { flows ->
+            val rec = flows[0] as Boolean
+            val active = flows[1] as com.drivetest.lte5g.model.DriveTestSession?
+            val selected = flows[2] as com.drivetest.lte5g.model.DriveTestSession?
+            val latest = flows[3] as com.drivetest.lte5g.model.DriveTestSample?
+            val metrics = flows[4] as com.drivetest.lte5g.model.CellMetrics?
+            val stale = flows[5] as Boolean
+            val session = if (rec) active else (selected ?: active)
+            val samples = session?.samples.orEmpty()
+            val agg = computePanelRouteAggregates(samples)
+            val effectiveSample = if (rec) latest else samples.lastOrNull()
+            RawLiveTelemetrySnapshot(
+                session = session,
+                latestSample = effectiveSample,
+                liveMetrics = metrics,
+                sampleCount = samples.size,
+                lastSampleTimestamp = effectiveSample?.timestamp,
+                isGpsStale = stale,
+                distanceMeters = agg.distanceMeters,
+                durationMs = agg.durationMs,
+                avgRsrp = agg.avgRsrp,
+                avgSinr = agg.avgSinr
+            )
+        }
+            .throttleLatest(intervalMs = 1000L)
+            .flowOn(Dispatchers.Default)
+            .collect { value = it }
+    }
+
+    // Map & sheet UI state
+    var colorMode by rememberSaveable { mutableStateOf(RouteColorMode.RSRP) }
+    var sheetDetent by rememberSaveable { mutableStateOf(LivePanelDetent.HALF) }
+    var showStopConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showSim1 by rememberSaveable { mutableStateOf(true) }
+    var showSim2 by rememberSaveable { mutableStateOf(true) }
+    var showCellSites by rememberSaveable { mutableStateOf(true) }
+    var routeMarkers by remember { mutableStateOf<List<RoutePinMarker>>(emptyList()) }
+
+    val displaySession = if (isRecording) activeSession else (selectedSession ?: activeSession)
+    LaunchedEffect(displaySession?.id) {
+        // Scope in-session pinned markers to the active/displayed session
+        routeMarkers = emptyList()
+        val sess = displaySession ?: return@LaunchedEffect
+        if (sess.samples.isEmpty() && sess.sampleCount > 0) {
+            SessionRepository.loadSessionSamplesAsync(sess.id)
+        }
+    }
+
+    val displaySamples = displaySession?.samples.orEmpty()
+    val hasSim2Data = remember(displaySamples, isDualSimMode) {
+        isDualSimMode || displaySamples.any { it.metricsSim2 != null }
+    }
+    val currentSample = throttledSnapshot.latestSample
 
     val cellSiteCsvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -135,28 +216,28 @@ fun DriveTestMapScreen(
                     .orEmpty()
                 val parsed = CellSiteRepository.importCsvAndSync(csvText, sourceLabel = "Android Map")
                 if (parsed.error != null || parsed.sites.isEmpty()) {
-                    Toast.makeText(context, parsed.error ?: "No valid cell sites in CSV", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        context,
+                        parsed.error ?: resources.getString(R.string.map_sites_csv_empty),
+                        Toast.LENGTH_LONG
+                    ).show()
                 } else {
                     showCellSites = true
-                    Toast.makeText(context, "Loaded & synced ${parsed.sites.size} sectors", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.map_sites_csv_loaded, parsed.sites.size),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             } catch (e: Exception) {
-                Toast.makeText(context, "Failed to read CSV: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.map_sites_csv_failed, e.message ?: ""),
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
-
-    val displaySession = if (isRecording) activeSession else (selectedSession ?: activeSession)
-    LaunchedEffect(displaySession?.id) {
-        val sess = displaySession ?: return@LaunchedEffect
-        if (sess.samples.isEmpty() && sess.sampleCount > 0) {
-            SessionRepository.loadSessionSamplesAsync(sess.id)
-        }
-    }
-    val displaySamples = displaySession?.samples ?: emptyList()
-    val stats = remember(displaySamples) { routeStats(displaySamples) }
-    val hasSim2Data = displaySamples.any { it.metricsSim2 != null } || isDualSimMode
-    val currentSample = if (isRecording) latestSample else displaySamples.lastOrNull()
 
     val visibleCellSites = remember(cellSites, currentSample?.latitude, currentSample?.longitude) {
         if (cellSites.isEmpty()) {
@@ -188,7 +269,9 @@ fun DriveTestMapScreen(
             }
         }
     }
-    val activeFieldAlert = liveServingLinks.firstOrNull { it.status != ServingLinkStatus.NORMAL }
+    val activeFieldAlert = remember(liveServingLinks) {
+        liveServingLinks.firstOrNull { it.status != ServingLinkStatus.NORMAL }
+    }
 
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
     var hasLocationPermission by remember {
@@ -201,7 +284,7 @@ fun DriveTestMapScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         hasLocationPermission = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
     }
 
     LaunchedEffect(Unit) {
@@ -232,7 +315,8 @@ fun DriveTestMapScreen(
                         )
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -245,25 +329,154 @@ fun DriveTestMapScreen(
         )
     }
 
-    // Auto-center map on new sample or when a session is selected (yields while a focus point is active)
-    LaunchedEffect(latestSample, selectedSession, mapFocusPoint) {
+    // Auto-center map on throttled live sample or selected session (yields while focus point is active)
+    LaunchedEffect(throttledSnapshot.lastSampleTimestamp, selectedSession?.id, mapFocusPoint) {
         if (mapFocusPoint != null) return@LaunchedEffect
         val target = if (isRecording) {
-            latestSample?.let { LatLng(it.latitude, it.longitude) }
+            throttledSnapshot.latestSample?.let { LatLng(it.latitude, it.longitude) }
         } else {
             displaySamples.lastOrNull()?.let { LatLng(it.latitude, it.longitude) }
                 ?: displaySamples.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
         }
-
         if (target != null) {
             cameraPositionState.position = CameraPosition.fromLatLngZoom(target, 16f)
         }
     }
 
+    // Localized units & labels resolved cleanly for the immutable UI state
+    val fallbackTitle = stringResource(R.string.map_session_fallback_title)
+    val naLabel = stringResource(R.string.map_severity_na)
+    val meterUnit = stringResource(R.string.map_unit_m)
+    val kmUnit = stringResource(R.string.map_unit_km)
+    val kmhUnit = stringResource(R.string.map_unit_kmh)
+    val dbmUnit = stringResource(R.string.map_unit_dbm)
+    val dbUnit = stringResource(R.string.map_unit_db)
+    val mbpsUnit = stringResource(R.string.map_unit_mbps)
+    val msUnit = stringResource(R.string.map_unit_ms)
+    val ratNrSa = stringResource(R.string.map_rat_nr_sa)
+    val ratNrNsa = stringResource(R.string.map_rat_nr_nsa)
+    val ratLte = stringResource(R.string.map_rat_lte)
+    val ratUnknown = stringResource(R.string.map_rat_unknown)
+    val ratLabels = remember(ratNrSa, ratNrNsa, ratLte, ratUnknown) {
+        mapOf(
+            RatCategory.NR_SA to ratNrSa,
+            RatCategory.NR_NSA to ratNrNsa,
+            RatCategory.LTE to ratLte,
+            RatCategory.UNKNOWN to ratUnknown
+        )
+    }
+
+    val panelState = remember(
+        throttledSnapshot,
+        isRecording,
+        isPaused,
+        hasLocationPermission,
+        colorMode,
+        routeMarkers.size,
+        activeLocale,
+        fallbackTitle,
+        naLabel,
+        meterUnit,
+        kmUnit,
+        kmhUnit,
+        dbmUnit,
+        dbUnit,
+        mbpsUnit,
+        msUnit,
+        ratLabels
+    ) {
+        buildLiveRecordingPanelState(
+            snapshot = throttledSnapshot,
+            isRecording = isRecording,
+            isPaused = isPaused,
+            hasLocationPermission = hasLocationPermission,
+            selectedMode = colorMode,
+            markerCount = routeMarkers.size,
+            locale = activeLocale,
+            fallbackTitle = fallbackTitle,
+            naLabel = naLabel,
+            meterUnit = meterUnit,
+            kmUnit = kmUnit,
+            kmhUnit = kmhUnit,
+            dbmUnit = dbmUnit,
+            dbUnit = dbUnit,
+            mbpsUnit = mbpsUnit,
+            msUnit = msUnit,
+            ratLabels = ratLabels
+        )
+    }
+
+    // Stable callbacks so child composables skip unnecessary recompositions
+    val onRequestLocationPermission = remember(permissionLauncher) {
+        {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+    val onStartRecording = remember(context) {
+        {
+            DriveTestForegroundService.start(context)
+            sheetDetent = LivePanelDetent.HALF
+        }
+    }
+    val onTogglePause = remember(context, isPaused) {
+        {
+            if (isPaused) {
+                DriveTestForegroundService.resume(context)
+            } else {
+                DriveTestForegroundService.pause(context)
+            }
+        }
+    }
+    val onAddMarker = remember(context, resources, currentSample, routeMarkers) {
+        {
+            val s = currentSample
+            if (s != null) {
+                val nextIndex = routeMarkers.size + 1
+                val pin = RoutePinMarker(
+                    id = System.currentTimeMillis(),
+                    index = nextIndex,
+                    latitude = s.latitude,
+                    longitude = s.longitude,
+                    timestampMs = s.timestamp,
+                    rsrpDbm = rsrpOf(s.metrics),
+                    sinrDb = sinrOf(s.metrics),
+                    ratCategory = ratCategoryOf(s.metrics)
+                )
+                routeMarkers = routeMarkers + pin
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.map_marker_added_toast, nextIndex),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+    val onToggleOrImportCellSites = remember(cellSites.isEmpty(), showCellSites, cellSiteCsvLauncher) {
+        {
+            if (cellSites.isEmpty()) {
+                cellSiteCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+            } else {
+                showCellSites = !showCellSites
+            }
+        }
+    }
+
+    val vehicleTitle = stringResource(R.string.map_vehicle_marker_title)
+    val endTitle = stringResource(R.string.map_end_marker_title)
+    val startTitle = stringResource(R.string.map_start_marker_title)
+    val startSnippet = stringResource(R.string.map_start_marker_snippet)
+    val endSnippet = stringResource(R.string.map_end_marker_snippet)
+
     Box(modifier = modifier.fillMaxSize()) {
         GoogleMap(
             modifier = Modifier.fillMaxSize(),
             cameraPositionState = cameraPositionState,
+            contentPadding = PaddingValues(bottom = 84.dp),
             properties = MapProperties(isMyLocationEnabled = hasLocationPermission),
             uiSettings = MapUiSettings(
                 myLocationButtonEnabled = true,
@@ -271,8 +484,7 @@ fun DriveTestMapScreen(
                 zoomControlsEnabled = false
             )
         ) {
-            // Draw route segments colored by the selected mode.
-            // SIM 2 is drawn first (under SIM 1) with a wider stroke, mirroring the KMZ export.
+            // Route polylines colored by the selected mode (SIM 2 underneath SIM 1)
             if (displaySamples.size >= 2) {
                 if (showSim2 && hasSim2Data) {
                     for (i in 0 until displaySamples.size - 1) {
@@ -350,13 +562,29 @@ fun DriveTestMapScreen(
                 }
             }
 
+            // User-dropped live waypoint markers
+            if (routeMarkers.isNotEmpty()) {
+                val pinIcon = circleMarkerIcon(PinMarkerColor)
+                routeMarkers.forEach { pin ->
+                    val rsrpTxt = pin.rsrpDbm?.let { "${formatLocaleInt(it, grouping = false, locale = activeLocale)} $dbmUnit" } ?: naLabel
+                    val sinrTxt = pin.sinrDb?.let { "${formatLocaleDecimal(it, decimals = 1, locale = activeLocale)} $dbUnit" } ?: naLabel
+                    Marker(
+                        state = rememberUpdatedMarkerState(position = LatLng(pin.latitude, pin.longitude)),
+                        title = resources.getString(R.string.map_marker_pin_title, pin.index),
+                        snippet = "RSRP $rsrpTxt · SINR $sinrTxt",
+                        icon = pinIcon
+                    )
+                }
+            }
+
             // Current Vehicle Marker (if recording) or Last Point Marker
-            val markerSample = if (isRecording) latestSample else displaySamples.lastOrNull()
-            markerSample?.let { s ->
+            currentSample?.let { s ->
+                val speedTxt = formatLocaleDecimal(s.speedKmh.toDouble(), decimals = 1, locale = activeLocale)
+                val rsrpTxt = rsrpOf(s.metrics)?.let { "${formatLocaleInt(it, grouping = false, locale = activeLocale)} $dbmUnit" } ?: naLabel
                 Marker(
                     state = rememberUpdatedMarkerState(position = LatLng(s.latitude, s.longitude)),
-                    title = if (isRecording) "Vehicle Position" else "End Position",
-                    snippet = "Speed: ${String.format("%.1f", s.speedKmh)} km/h | RSRP: ${s.metrics.nr?.ssRsrp ?: s.metrics.lte?.rsrp ?: "--"} dBm"
+                    title = if (isRecording) vehicleTitle else endTitle,
+                    snippet = "$speedTxt $kmhUnit · RSRP $rsrpTxt"
                 )
             }
 
@@ -366,14 +594,14 @@ fun DriveTestMapScreen(
                 val last = displaySamples.last()
                 Marker(
                     state = rememberUpdatedMarkerState(position = LatLng(first.latitude, first.longitude)),
-                    title = "START",
-                    snippet = "Route start",
+                    title = startTitle,
+                    snippet = startSnippet,
                     icon = circleMarkerIcon(SignalTier1)
                 )
                 Marker(
                     state = rememberUpdatedMarkerState(position = LatLng(last.latitude, last.longitude)),
-                    title = "END",
-                    snippet = "Route end",
+                    title = endTitle,
+                    snippet = endSnippet,
                     icon = circleMarkerIcon(SignalTier5)
                 )
             }
@@ -394,7 +622,7 @@ fun DriveTestMapScreen(
             }
         }
 
-        // Focused RF finding callout banner (dismissible)
+        // Focused RF finding callout banner positioned cleanly at the top (never overlaps bottom sheet)
         mapFocusPoint?.let { focus ->
             val accentColor = when (focus.severity) {
                 ProblemSeverity.HIGH -> SignalTier5
@@ -404,10 +632,10 @@ fun DriveTestMapScreen(
             Surface(
                 color = TelemetryCardBg.copy(alpha = 0.96f),
                 shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, accentColor),
+                border = BorderStroke(1.5.dp, accentColor),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp, start = 12.dp, end = 64.dp)
                     .fillMaxWidth()
             ) {
                 Row(
@@ -431,10 +659,10 @@ fun DriveTestMapScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${focus.metricsSummary} · ${String.format(Locale.US, "%.5f, %.5f", focus.latitude, focus.longitude)}",
+                            text = "${focus.metricsSummary} · ${String.format(activeLocale, "%.5f, %.5f", focus.latitude, focus.longitude)}",
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = Color(0xFFCBD5E1),
+                            color = MapPanelTokens.TextSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -446,264 +674,46 @@ fun DriveTestMapScreen(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = stringResource(R.string.analytics_map_focus_dismiss),
-                            tint = Color(0xFFCBD5E1)
+                            tint = MapPanelTokens.TextSecondary
                         )
                     }
                 }
             }
         }
 
-        // Floating Signal Legend (Bottom-Left), driven by the selected color mode
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TelemetryCardBg.copy(alpha = 0.92f)),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(16.dp)
-                .border(1.dp, TelemetryCardStroke, RoundedCornerShape(10.dp))
-        ) {
-            Column(modifier = Modifier.padding(10.dp).widthIn(max = 220.dp)) {
-                Text(
-                    text = colorMode.legendTitle,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF94A3B8)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                legendEntries(colorMode).forEach { (key, label) ->
-                    LegendRow(color = routeColorFor(colorMode, key), label = label)
-                }
-            }
-        }
-
-        // Quick Start / Stop Floating Button (Bottom-Right)
-        FloatingActionButton(
-            onClick = {
-                if (isRecording) {
-                    DriveTestForegroundService.stop(context)
-                } else {
-                    DriveTestForegroundService.start(context)
-                }
-            },
-            containerColor = if (isRecording) SignalTier5 else Color(0xFF16A34A),
-            contentColor = Color.White,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    contentDescription = null
-                )
-                Text(
-                    text = if (isRecording) "STOP" else "START TEST",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-        }
-
-        // Top Floating Stats & Session Banner with color mode / layer controls
-        Surface(
-            color = TelemetryDarkBg.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 16.dp, start = 12.dp, end = 12.dp)
-                .border(1.dp, TelemetryCardStroke, RoundedCornerShape(10.dp))
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Surface(
-                        color = if (displaySession?.isRecording == true) Color(0xFF991B1B) else Color(0xFF1E293B),
-                        shape = RoundedCornerShape(4.dp)
-                    ) {
-                        Text(
-                            text = if (displaySession?.isRecording == true) "● LIVE" else "SAVED",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (displaySession?.isRecording == true) Color.White else Color(0xFF94A3B8),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-
-                    Text(
-                        text = displaySession?.name ?: "No Route Loaded",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1
-                    )
-
-                    Text(
-                        text = "${displaySamples.size} pts",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TelemetryCyan
-                    )
-
-                    if (isRecording) {
-                        Text(
-                            text = "${latestSample?.let { String.format("%.1f", it.speedKmh) } ?: "0.0"} km/h",
-                            fontSize = 12.sp,
-                            color = Color(0xFFA5F3FC)
-                        )
-                    }
-                }
-
-                // Color mode selector + SIM / Cell Site layer toggles
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (displaySamples.isNotEmpty() || isRecording) {
-                        RouteColorMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = colorMode == mode,
-                                onClick = { colorMode = mode },
-                                label = {
-                                    Text(
-                                        text = mode.label,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                },
-                                modifier = Modifier.height(30.dp)
-                            )
-                        }
-                        if (hasSim2Data) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            FilterChip(
-                                selected = showSim1,
-                                onClick = { showSim1 = !showSim1 },
-                                label = { Text("SIM 1", fontSize = 10.sp) },
-                                modifier = Modifier.height(30.dp)
-                            )
-                            FilterChip(
-                                selected = showSim2,
-                                onClick = { showSim2 = !showSim2 },
-                                label = { Text("SIM 2", fontSize = 10.sp) },
-                                modifier = Modifier.height(30.dp)
-                            )
-                        }
-                    }
-                    FilterChip(
-                        selected = showCellSites && cellSites.isNotEmpty(),
-                        onClick = {
-                            if (cellSites.isEmpty()) {
-                                cellSiteCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
-                            } else {
-                                showCellSites = !showCellSites
-                            }
-                        },
-                        label = {
-                            Text(
-                                text = if (cellSites.isEmpty()) "+ SITES CSV" else "SITES (${cellSites.size})",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        },
-                        modifier = Modifier.height(30.dp)
-                    )
-                }
-
-                // Real-time Overshooting / Swap-Sector Field Diagnostic Banner
-                if (showCellSites && activeFieldAlert != null) {
-                    val isSwap = activeFieldAlert.status == ServingLinkStatus.SWAP
-                    val bannerBg = if (isSwap) Color(0xFF450A0A) else Color(0xFF431407)
-                    val bannerAccent = if (isSwap) Color(0xFFF87171) else Color(0xFFFB923C)
-                    val alertTag = if (isSwap) "SWAP / BACK-LOBE" else "OVERSHOOTING"
-                    val distKm = String.format(Locale.US, "%.2f km", activeFieldAlert.distanceMeters / 1000.0)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(bannerBg, RoundedCornerShape(6.dp))
-                            .border(1.dp, bannerAccent.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = bannerAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "SIM ${activeFieldAlert.simIndex} · $alertTag: ${activeFieldAlert.site.siteName} (PCI ${activeFieldAlert.pci}) · $distKm · Δ${activeFieldAlert.angleDiffDegrees.toInt()}°",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                // Route stats chips (distance, duration, average RSRP)
-                stats?.let { s ->
-                    if (s.durationMs > 0L || s.distanceMeters > 0.0) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            StatsChip("DIST ${formatDistance(s.distanceMeters)}", modifier = Modifier.weight(1f))
-                            StatsChip("TIME ${formatDuration(s.durationMs)}", modifier = Modifier.weight(1f))
-                            StatsChip(
-                                "RSRP AVG ${s.avgRsrp?.let { "$it dBm" } ?: "N/A"}",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatsChip(label: String, modifier: Modifier = Modifier) {
-    Surface(
-        color = Color(0xFF1E293B),
-        shape = RoundedCornerShape(4.dp),
-        modifier = modifier
-    ) {
-        Text(
-            text = label,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TelemetryCyan,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+        // Compact Collapsible Live Recording Bottom Sheet (max ~35% screen height)
+        LiveRecordingBottomSheet(
+            state = panelState,
+            detent = sheetDetent,
+            onDetentChange = { sheetDetent = it },
+            onSelectMode = { colorMode = it },
+            onStartRecording = onStartRecording,
+            onTogglePause = onTogglePause,
+            onAddMarker = onAddMarker,
+            onRequestStop = { showStopConfirmDialog = true },
+            onRequestLocationPermission = onRequestLocationPermission,
+            hasSim2Data = hasSim2Data,
+            showSim1 = showSim1,
+            showSim2 = showSim2,
+            showCellSites = showCellSites,
+            cellSiteCount = cellSites.size,
+            onToggleSim1 = { showSim1 = !showSim1 },
+            onToggleSim2 = { showSim2 = !showSim2 },
+            onToggleOrImportCellSites = onToggleOrImportCellSites,
+            activeFieldAlert = activeFieldAlert,
+            locale = activeLocale,
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
-}
 
-@Composable
-fun LegendRow(color: Color, label: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 2.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(color, RoundedCornerShape(2.dp))
+    if (showStopConfirmDialog) {
+        StopRecordingConfirmDialog(
+            state = panelState,
+            onDismiss = { showStopConfirmDialog = false },
+            onConfirmStop = {
+                showStopConfirmDialog = false
+                DriveTestForegroundService.stop(context)
+            }
         )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text = label, fontSize = 9.sp, color = Color.White)
     }
 }

@@ -156,4 +156,217 @@
     <string name="analytics_error_desc">โหลดหรือประมวลผลข้อมูลไม่สำเร็จ (%1$s)</string>
     <string name="analytics_error_unknown">ข้อผิดพลาดที่ไม่ทราบสาเหตุ</string>
     <string name="analytics_action_retry">ลองใหม่</string>
+
+    <!-- Route Map Live Recording Panel -->
+    <string name="map_badge_live">สด</string>
+    <string name="map_badge_paused">พักไว้</string>
+    <string name="map_badge_saved">บันทึกแล้ว</string>
+    <string name="map_badge_ready">พร้อม</string>
+    <string name="map_session_fallback_title">แผนที่เส้นทาง</string>
+    <string name="map_points_short">%1$s จุด</string>
+    <string name="map_speed_live_tag">GPS สด</string>
+
+    <string name="map_unit_kmh">กม./ชม.</string>
+    <string name="map_unit_m">ม.</string>
+    <string name="map_unit_km">กม.</string>
+    <string name="map_unit_dbm">dBm</string>
+    <string name="map_unit_db">dB</string>
+    <string name="map_unit_mbps">Mbps</string>
+    <string name="map_unit_ms">ms</string>
+
+    <string name="map_severity_good">ดี</string>
+    <string name="map_severity_fair">ปานกลาง</string>
+    <string name="map_severity_poor">อ่อน</string>
+    <string name="map_severity_bad">แย่</string>
+    <string name="map_severity_na">ไม่มีข้อมูล</string>
+
+    <string name="map_gps_ok">GPS พร้อม</string>
+    <string name="map_gps_ok_accuracy">GPS ±%1$d ม.</string>
+    <string name="map_gps_weak">GPS อ่อน</string>
+    <string name="map_gps_waiting">รอสัญญาณ GPS</string>
+    <string name="map_gps_denied">ปิด GPS</string>
+
+    <string name="map_rat_nr_sa">5G SA</string>
+    <string name="map_rat_nr_nsa">5G NSA</string>
+    <string name="map_rat_lte">LTE</string>
+    <string name="map_rat_unknown">ไม่มีสัญญาณ</string>
+
+    <string name="map_state_no_gps_permission">ต้องอนุญาตตำแหน่งที่ตั้งเพื่อบันทึกพิกัดเส้นทาง</string>
+    <string name="map_state_waiting_gps">กำลังค้นหาสัญญาณ GPS… ลองเคลื่อนที่สู่พื้นที่โล่งเพื่อรับพิกัดเร็วขึ้น</string>
+    <string name="map_state_weak_gps">สัญญาณ GPS อ่อนหรือไม่อัปเดต ระบบจะพักการบันทึกจุดวัดจนกว่าจะแม่นยำขึ้น</string>
+    <string name="map_state_idle_hint">ยังไม่มีเส้นทางที่โหลด แตะเริ่มบันทึกการทดสอบเพื่อเก็บค่าสัญญาณ RF แบบสด</string>
+
+    <string name="map_mode_rsrp">RSRP</string>
+    <string name="map_mode_rsrq">RSRQ</string>
+    <string name="map_mode_sinr">SINR</string>
+    <string name="map_mode_tech">เทคโนโลยี</string>
+    <string name="map_mode_speed">ความเร็ว</string>
+    <string name="map_mode_throughput">ดาวน์โหลด</string>
+    <string name="map_mode_latency">ปิง</string>
+
+    <string name="map_legend_rsrp_1">≥-85</string>
+    <string name="map_legend_rsrp_2">-95</string>
+    <string name="map_legend_rsrp_3">-105</string>
+    <string name="map_legend_rsrp_4">-115</string>
+    <string name="map_legend_rsrp_5">&lt;-115</string>
+    <string name="map_legend_rsrq_1">≥-10</string>
+    <string name="map_legend_rsrq_2">-15</string>
+    <string name="map_legend_rsrq_3">-19</string>
+    <string name="map_legend_rsrq_5">&lt;-19</string>
+    <string name="map_legend_sinr_1">≥20</string>
+    <string name="map_legend_sinr_2">13–20</string>
+    <string name="map_legend_sinr_3">5–13</string>
+    <string name="map_legend_sinr_4">0–5</string>
+    <string name="map_legend_sinr_5">&lt;0</string>
+    <string name="map_legend_speed_1">&lt;20</string>
+    <string name="map_legend_speed_2">20–40</string>
+    <string name="map_legend_speed_3">40–60</string>
+    <string name="map_legend_speed_4">60–80</string>
+    <string name="map_legend_speed_5">≥80</string>
+    <string name="map_legend_dl_1">≥100</string>
+    <string name="map_legend_dl_2">50–100</string>
+    <string name="map_legend_dl_3">20–50</string>
+    <string name="map_legend_dl_4">5–20</string>
+    <string name="map_legend_dl_5">&lt;5</string>
+    <string name="map_legend_ping_1">≤20ms</string>
+    <string name="map_legend_ping_2">20–40</string>
+    <string name="map_legend_ping_3">40–80</string>
+    <string name="map_legend_ping_4">80–150</string>
+    <string name="map_legend_ping_5">&gt;150</string>
+
+    <string name="map_stat_dist">ระยะทาง</string>
+    <string name="map_stat_time">เวลา</string>
+    <string name="map_stat_rsrp_avg">RSRP เฉลี่ย</string>
+    <string name="map_stat_sinr_avg">SINR เฉลี่ย</string>
+
+    <string name="map_action_start_recording">เริ่มบันทึกการทดสอบ</string>
+    <string name="map_action_start_short">เริ่ม</string>
+    <string name="map_action_pause">พัก</string>
+    <string name="map_action_resume">ทำต่อ</string>
+    <string name="map_action_add_marker">ปักหมุด</string>
+    <string name="map_action_marker_with_count">หมุด (%1$d)</string>
+    <string name="map_action_stop_save">หยุดและบันทึก</string>
+    <string name="map_action_cancel">ยกเลิก</string>
+    <string name="map_action_enable_gps">เปิด GPS</string>
+
+    <string name="map_stop_confirm_title">หยุดและบันทึกเซสชัน?</string>
+    <string name="map_stop_confirm_message">สิ้นสุด \"%1$s\" และบันทึก %2$s จุดวัด (%3$s · %4$s) หรือไม่?</string>
+    <string name="map_marker_added_toast">ปักหมุด #%1$d บนเส้นทางแล้ว</string>
+    <string name="map_marker_pin_title">หมุด #%1$d</string>
+    <string name="map_marker_count_chip">%1$d หมุด</string>
+
+    <string name="map_layer_sim1">ซิม 1</string>
+    <string name="map_layer_sim2">ซิม 2</string>
+    <string name="map_layer_sites_import">+ นำเข้าเสา CSV</string>
+    <string name="map_layer_sites_count">เสาสัญญาณ (%1$d)</string>
+    <string name="map_sites_csv_empty">ไม่พบข้อมูลเสาสัญญาณที่ถูกต้องใน CSV</string>
+    <string name="map_sites_csv_loaded">โหลดและซิงก์ %1$d เซกเตอร์แล้ว</string>
+    <string name="map_sites_csv_failed">อ่านไฟล์ CSV ไม่สำเร็จ: %1$s</string>
+
+    <string name="map_alert_swap">สลับเซกเตอร์</string>
+    <string name="map_alert_overshoot">สัญญาณล้นพื้นที่</string>
+    <string name="map_alert_serving_detail">ซิม %1$d · %2$s: %3$s (PCI %4$d) · %5$s กม. · Δ%6$d°</string>
+
+    <string name="map_vehicle_marker_title">ตำแหน่งรถ</string>
+    <string name="map_end_marker_title">จุดสิ้นสุด</string>
+    <string name="map_start_marker_title">จุดเริ่มต้น</string>
+    <string name="map_start_marker_snippet">จุดเริ่มเส้นทาง</string>
+    <string name="map_end_marker_snippet">จุดสิ้นสุดเส้นทาง</string>
+
+    <string name="map_a11y_speed_value">ความเร็ว %1$s %2$s</string>
+    <string name="map_a11y_metric_reading">%1$s %2$s ระดับ %3$s</string>
+    <string name="map_a11y_gps_status">สถานะ GPS: %1$s</string>
+    <string name="map_a11y_network_status">เครือข่าย: %1$s</string>
+    <string name="map_a11y_chip_selected">โหมดสี %1$s เลือกอยู่</string>
+    <string name="map_a11y_chip_unselected">โหมดสี %1$s</string>
+    <string name="map_a11y_expand_panel">ขยายแผงบันทึกข้อมูล</string>
+    <string name="map_a11y_collapse_panel">ย่อแผงบันทึกข้อมูล</string>
+    <string name="map_a11y_sheet_collapsed">แผงบันทึกย่ออยู่ แตะสองครั้งหรือปัดขึ้นเพื่อขยาย</string>
+    <string name="map_a11y_sheet_half">แผงบันทึกเปิดครึ่งหนึ่ง แตะสองครั้งหรือปัดเพื่อปรับความสูง</string>
+    <string name="map_a11y_sheet_expanded">แผงบันทึกขยายเต็มที่ แตะสองครั้งหรือปัดลงเพื่อย่อ</string>
+
+    <!-- Active QoS / Throughput Feature -->
+    <string name="qos_dashboard_title">ทดสอบ QoS และความเร็วสด</string>
+    <string name="qos_dashboard_mode_only">โหมด: %1$s</string>
+    <string name="qos_dashboard_mode_with_host">โหมด: %1$s · %2$s</string>
+    <string name="qos_settings_title">ตั้งค่าการทดสอบ QoS และความเร็ว</string>
+    <string name="qos_settings_subtitle">วัดค่า Ping, Jitter, Packet Loss และความเร็ว DL/UL แบบเรียลไทม์ผ่าน Cloudflare Worker หรือเซิร์ฟเวอร์ HTTPS QoS ระหว่างทดสอบเส้นทาง</string>
+    <string name="qos_settings_test_mode">โหมดการทดสอบ</string>
+    <string name="qos_settings_url_label">URL เซิร์ฟเวอร์ QoS</string>
+    <string name="qos_settings_ping_interval">ระยะห่างการทดสอบ Ping (วินาที)</string>
+    <string name="qos_settings_throughput_interval">ระยะห่างการทดสอบความเร็ว (วินาที)</string>
+    <string name="qos_settings_burst_size">ขนาดไฟล์ทดสอบ DL / UL (MB)</string>
+    <string name="qos_settings_session_cap">จำกัดปริมาณข้อมูลต่อเซสชัน (สลับเป็น Ping อัตโนมัติ)</string>
+
+    <string name="qos_mode_off">ปิด</string>
+    <string name="qos_mode_ping_only">Ping เท่านั้น</string>
+    <string name="qos_mode_ping_short">Ping</string>
+    <string name="qos_mode_ping_dl_ul_short">Ping+DL/UL</string>
+    <string name="qos_mode_ping_dl_ul_full">Ping + ความเร็ว</string>
+
+    <string name="qos_status_good">ดี</string>
+    <string name="qos_status_fair">ปานกลาง</string>
+    <string name="qos_status_poor">อ่อน</string>
+    <string name="qos_status_idle">พร้อม</string>
+    <string name="qos_placeholder_dash">--</string>
+
+    <string name="qos_tile_dl_speed">ดาวน์โหลด</string>
+    <string name="qos_tile_ul_speed">อัปโหลด</string>
+    <string name="qos_tile_ping_jitter">PING / JITTER</string>
+    <string name="qos_ping_jitter_loss_fmt">Jit %1$s · Loss %2$s</string>
+
+    <string name="qos_action_run_now">ทดสอบทันที</string>
+    <string name="qos_action_testing">กำลังวัด…</string>
+    <string name="qos_action_go_to_settings">ไปที่ตั้งค่า</string>
+    <string name="qos_action_test_connection">ทดสอบการเชื่อมต่อ</string>
+    <string name="qos_action_save">บันทึก</string>
+    <string name="qos_action_paste_url">วาง URL จากคลิปบอร์ด</string>
+    <string name="qos_action_clear_url">ล้าง URL</string>
+
+    <string name="qos_warning_configure_url">กรุณาตั้งค่า URL เซิร์ฟเวอร์ HTTPS Worker หรือ QoS ในหน้าตั้งค่าก่อน</string>
+    <string name="qos_warning_invalid_scheme">URL ของ QoS ต้องใช้ https:// เพื่อความปลอดภัย</string>
+    <string name="qos_warning_invalid_url">URL ของ QoS ที่บันทึกไว้ไม่ถูกต้อง กรุณาแก้ไขในหน้าตั้งค่า</string>
+    <string name="qos_warning_run_disabled_hint">ปุ่มทดสอบทันทีถูกปิดใช้งานจนกว่าจะบันทึก URL แบบ HTTPS ที่ถูกต้อง</string>
+
+    <string name="qos_url_placeholder">https://example.workers.dev</string>
+    <string name="qos_url_status_active">ใช้งานอยู่: %1$s</string>
+    <string name="qos_url_status_default">ค่าเริ่มต้น: %1$s</string>
+    <string name="qos_url_status_not_configured">ยังไม่ได้ตั้งค่า</string>
+    <string name="qos_url_error_https_required">URL ต้องขึ้นต้นด้วย https:// (ไม่อนุญาต http://)</string>
+    <string name="qos_url_error_invalid">กรอก URL แบบ HTTPS ที่ถูกต้อง เช่น https://worker.example.dev</string>
+    <string name="qos_url_valid_unsaved">URL ที่จัดรูปแบบแล้ว: %1$s (แตะบันทึกเพื่อใช้งาน)</string>
+    <string name="qos_unsaved_badge">ยังไม่บันทึก</string>
+
+    <string name="qos_snackbar_saved">บันทึก QoS URL แล้ว: %1$s</string>
+    <string name="qos_snackbar_cleared">ล้าง QoS URL แบบกำหนดเองแล้ว</string>
+    <string name="qos_snackbar_clipboard_empty">ไม่มีข้อความในคลิปบอร์ด</string>
+
+    <string name="qos_test_conn_success">เชื่อมต่อสำเร็จ · %1$s ms (%2$s)</string>
+    <string name="qos_test_conn_failed">เชื่อมต่อไม่สำเร็จ · %1$s</string>
+
+    <string name="qos_run_in_progress">กำลังทดสอบ Active QoS…</string>
+    <string name="qos_run_success">ทดสอบสำเร็จล่าสุดเมื่อ %1$s</string>
+    <string name="qos_run_success_host">ทดสอบสำเร็จล่าสุดเมื่อ %1$s · %2$s</string>
+    <string name="qos_run_error_probe">ทดสอบ QoS ไม่สำเร็จ (%1$s) ตรวจสอบเซิร์ฟเวอร์หรือสัญญาณ</string>
+    <string name="qos_run_error_network">ข้อผิดพลาดเครือข่าย QoS: %1$s</string>
+
+    <string name="qos_last_run_fmt">ล่าสุด: %1$s</string>
+    <string name="qos_sparkline_dl_title">แนวโน้มดาวน์โหลด (%1$d ครั้ง)</string>
+    <string name="qos_sparkline_ping_title">แนวโน้ม Ping (%1$d ครั้ง)</string>
+
+    <string name="qos_cap_session_label">ข้อมูล QoS เซสชันนี้</string>
+    <string name="qos_cap_near_label">ใกล้ถึงขีดจำกัดข้อมูล</string>
+    <string name="qos_cap_reached_label">ครบขีดจำกัดแล้ว (เหลือเฉพาะ Ping)</string>
+    <string name="qos_cap_usage_fmt">%1$s / %2$d MB (%3$d%%)</string>
+    <string name="qos_cap_near_hint">ใกล้ครบขีดจำกัด ระบบจะสลับเป็น Ping เท่านั้นเมื่อครบ 100%%</string>
+
+    <string name="qos_unit_sec_short">วิ</string>
+    <string name="qos_unit_mb">MB</string>
+
+    <string name="qos_a11y_option_selected">%1$s: %2$s เลือกอยู่</string>
+    <string name="qos_a11y_option_unselected">%1$s: %2$s</string>
+    <string name="qos_a11y_run_now_ready">เริ่มทดสอบ Active QoS ทันที</string>
+    <string name="qos_a11y_run_now_running">กำลังทดสอบ Active QoS</string>
+    <string name="qos_a11y_run_now_disabled_url">ปุ่มทดสอบถูกปิดใช้งาน กรุณาตั้งค่า HTTPS QoS URL ในหน้าตั้งค่าก่อน</string>
+    <string name="qos_a11y_tile_metric">%1$s %2$s ระดับ %3$s %4$s</string>
 </resources>

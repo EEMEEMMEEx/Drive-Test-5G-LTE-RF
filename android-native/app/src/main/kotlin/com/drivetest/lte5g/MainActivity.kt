@@ -187,7 +187,7 @@ fun MainDriveTestApp() {
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                0 -> DashboardScreen()
+                0 -> DashboardScreen(onNavigateToSettings = { selectedTab = 4 })
                 1 -> DriveTestMapScreen()
                 2 -> SessionsScreen(
                     onNavigateToMap = { selectedTab = 1 },

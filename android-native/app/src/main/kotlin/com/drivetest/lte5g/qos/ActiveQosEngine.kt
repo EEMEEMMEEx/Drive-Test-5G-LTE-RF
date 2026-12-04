@@ -15,6 +15,55 @@ data class QosPingProbeResult(
     val error: String? = null
 )
 
+enum class QosUrlValidationError {
+    EMPTY,
+    INVALID_SCHEME,
+    INVALID_URL
+}
+
+sealed interface QosUrlValidationResult {
+    data class Valid(val normalizedUrl: String, val host: String) : QosUrlValidationResult
+    data class Invalid(val error: QosUrlValidationError) : QosUrlValidationResult
+}
+
+enum class QosEndpointSource {
+    CUSTOM,
+    WORKER_DEFAULT,
+    NONE
+}
+
+data class QosEndpointState(
+    val resolvedUrl: String?,
+    val host: String?,
+    val source: QosEndpointSource,
+    val customUrlError: QosUrlValidationError? = null
+) {
+    val isValid: Boolean
+        get() = resolvedUrl != null
+}
+
+enum class QosRunErrorKind {
+    CONFIG_REQUIRED,
+    PROBE_FAILED,
+    NETWORK_ERROR
+}
+
+sealed interface QosRunState {
+    data object Idle : QosRunState
+    data object Running : QosRunState
+    data class Success(val metrics: QosMetrics) : QosRunState
+    data class Error(val kind: QosRunErrorKind, val detail: String? = null) : QosRunState
+}
+
+data class QosConnectionTestResult(
+    val ok: Boolean,
+    val normalizedUrl: String?,
+    val host: String?,
+    val latencyMs: Double?,
+    val error: String? = null,
+    val validationError: QosUrlValidationError? = null
+)
+
 data class QosTransferResult(
     val ok: Boolean,
     val bytesTransferred: Long,
@@ -164,6 +213,42 @@ class ActiveQosEngine(
     private val transport: QosHttpTransport = HttpUrlConnectionQosTransport,
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
+    fun testConnection(
+        baseUrl: String,
+        authToken: String = "",
+        timeoutMs: Int = DEFAULT_PING_TIMEOUT_MS
+    ): QosConnectionTestResult {
+        return when (val validation = validateBaseUrl(baseUrl)) {
+            is QosUrlValidationResult.Invalid -> QosConnectionTestResult(
+                ok = false,
+                normalizedUrl = null,
+                host = null,
+                latencyMs = null,
+                validationError = validation.error
+            )
+            is QosUrlValidationResult.Valid -> {
+                val probeUrl = "${validation.normalizedUrl}/api/qos/ping?seq=0&t=${clockMs()}"
+                val probe = transport.ping(probeUrl, authToken, timeoutMs)
+                if (probe.ok && probe.rttMs != null && probe.rttMs.isFinite() && probe.rttMs >= 0.0) {
+                    QosConnectionTestResult(
+                        ok = true,
+                        normalizedUrl = validation.normalizedUrl,
+                        host = validation.host,
+                        latencyMs = round1(probe.rttMs)
+                    )
+                } else {
+                    QosConnectionTestResult(
+                        ok = false,
+                        normalizedUrl = validation.normalizedUrl,
+                        host = validation.host,
+                        latencyMs = null,
+                        error = probe.error ?: "Unreachable"
+                    )
+                }
+            }
+        }
+    }
+
     fun measurePingBurst(
         baseUrl: String,
         authToken: String = "",
@@ -261,44 +346,111 @@ class ActiveQosEngine(
         const val MAX_TRANSFER_BYTES = 16 * 1024 * 1024
         private const val PING_PROBE_OVERHEAD_BYTES = 512L
 
-        fun resolveBaseUrl(customBaseUrl: String?, cloudUploadUrl: String?): String? {
-            val custom = customBaseUrl?.trim().orEmpty()
-            if (custom.isNotBlank()) {
-                return normalizeOriginOrBase(custom, stripPathToOrigin = false)
-            }
-            val upload = cloudUploadUrl?.trim().orEmpty()
-            if (upload.isNotBlank()) {
-                return normalizeOriginOrBase(upload, stripPathToOrigin = true)
-            }
-            return null
-        }
+        private val EXPLICIT_SCHEME_REGEX = Regex("""^([a-zA-Z][a-zA-Z0-9+.-]*)://""")
+        private val WHITESPACE_AND_CONTROL_REGEX = Regex("""[\s\u200B-\u200D\uFEFF]+""")
 
-        private fun normalizeOriginOrBase(raw: String, stripPathToOrigin: Boolean): String? {
-            val withScheme = if (raw.startsWith("http://", ignoreCase = true) ||
-                raw.startsWith("https://", ignoreCase = true)
-            ) {
-                raw
-            } else {
-                "https://$raw"
+        /** Removes leading/trailing whitespace and embedded newlines/spaces/zero-width chars from pasted URLs. */
+        fun normalizeInputUrl(raw: String?): String =
+            raw?.replace(WHITESPACE_AND_CONTROL_REGEX, "")?.trim().orEmpty()
+
+        /**
+         * Parses and validates a QoS base URL using [URI] and [URL].
+         * Requires HTTPS (bare hostnames default to `https://`; explicit `http://` or other schemes are rejected).
+         */
+        fun validateBaseUrl(
+            raw: String?,
+            stripPathToOrigin: Boolean = false
+        ): QosUrlValidationResult {
+            val cleaned = normalizeInputUrl(raw)
+            if (cleaned.isEmpty()) {
+                return QosUrlValidationResult.Invalid(QosUrlValidationError.EMPTY)
             }
+            val schemeMatch = EXPLICIT_SCHEME_REGEX.find(cleaned)
+            val withScheme = if (schemeMatch != null) {
+                val explicitScheme = schemeMatch.groupValues[1].lowercase()
+                if (explicitScheme != "https") {
+                    return QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_SCHEME)
+                }
+                "https://" + cleaned.substring(schemeMatch.value.length)
+            } else if (cleaned.contains("://")) {
+                return QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_SCHEME)
+            } else {
+                "https://$cleaned"
+            }
+
             return try {
                 val uri = URI(withScheme)
-                val scheme = uri.scheme?.lowercase() ?: return null
-                if (scheme != "http" && scheme != "https") return null
-                val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+                val parsedUrl = URL(withScheme)
+                val scheme = uri.scheme?.lowercase() ?: return QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_URL)
+                if (scheme != "https" || !parsedUrl.protocol.equals("https", ignoreCase = true)) {
+                    return QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_SCHEME)
+                }
+                val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() }
+                    ?: return QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_URL)
+                val validHost = host == "localhost" ||
+                    (host.contains('.') && !host.startsWith('.') && !host.endsWith('.') && !host.contains(".."))
+                if (!validHost) {
+                    return QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_URL)
+                }
+                if (uri.port != -1 && uri.port !in 1..65535) {
+                    return QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_URL)
+                }
                 val portPart = if (uri.port != -1) ":${uri.port}" else ""
-                if (stripPathToOrigin) {
-                    "$scheme://$host$portPart"
+                val normalized = if (stripPathToOrigin) {
+                    "https://$host$portPart"
                 } else {
                     val cleanPath = (uri.path ?: "")
                         .replace(Regex("/api/(drive-upload|qos(?:/.*)?)$"), "")
                         .trimEnd('/')
-                    "$scheme://$host$portPart$cleanPath"
+                    "https://$host$portPart$cleanPath"
                 }
+                QosUrlValidationResult.Valid(normalizedUrl = normalized, host = host)
             } catch (_: Exception) {
-                null
+                QosUrlValidationResult.Invalid(QosUrlValidationError.INVALID_URL)
             }
         }
+
+        /** Single source of truth for resolving custom QoS URL vs fallback Worker origin. */
+        fun resolveEndpointState(customBaseUrl: String?, cloudUploadUrl: String?): QosEndpointState {
+            val customCleaned = normalizeInputUrl(customBaseUrl)
+            if (customCleaned.isNotEmpty()) {
+                return when (val res = validateBaseUrl(customCleaned, stripPathToOrigin = false)) {
+                    is QosUrlValidationResult.Valid -> QosEndpointState(
+                        resolvedUrl = res.normalizedUrl,
+                        host = res.host,
+                        source = QosEndpointSource.CUSTOM,
+                        customUrlError = null
+                    )
+                    is QosUrlValidationResult.Invalid -> QosEndpointState(
+                        resolvedUrl = null,
+                        host = null,
+                        source = QosEndpointSource.NONE,
+                        customUrlError = res.error
+                    )
+                }
+            }
+            val uploadCleaned = normalizeInputUrl(cloudUploadUrl)
+            if (uploadCleaned.isNotEmpty()) {
+                val res = validateBaseUrl(uploadCleaned, stripPathToOrigin = true)
+                if (res is QosUrlValidationResult.Valid) {
+                    return QosEndpointState(
+                        resolvedUrl = res.normalizedUrl,
+                        host = res.host,
+                        source = QosEndpointSource.WORKER_DEFAULT,
+                        customUrlError = null
+                    )
+                }
+            }
+            return QosEndpointState(
+                resolvedUrl = null,
+                host = null,
+                source = QosEndpointSource.NONE,
+                customUrlError = QosUrlValidationError.EMPTY
+            )
+        }
+
+        fun resolveBaseUrl(customBaseUrl: String?, cloudUploadUrl: String?): String? =
+            resolveEndpointState(customBaseUrl, cloudUploadUrl).resolvedUrl
 
         fun extractServerLabel(baseUrl: String): String {
             return try {

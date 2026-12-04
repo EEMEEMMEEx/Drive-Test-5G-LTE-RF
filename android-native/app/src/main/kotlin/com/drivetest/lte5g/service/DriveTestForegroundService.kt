@@ -29,6 +29,9 @@ import com.drivetest.lte5g.model.RatLockMode
 import com.drivetest.lte5g.model.RatType
 import com.drivetest.lte5g.model.SimSlotInfo
 import com.drivetest.lte5g.qos.ActiveQosEngine
+import com.drivetest.lte5g.qos.QosConnectionTestResult
+import com.drivetest.lte5g.qos.QosRunErrorKind
+import com.drivetest.lte5g.qos.QosRunState
 import java.util.concurrent.atomic.AtomicBoolean
 import com.drivetest.lte5g.telephony.CellCollector
 import com.drivetest.lte5g.telephony.RatLockCapability
@@ -197,6 +200,20 @@ class DriveTestForegroundService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_PAUSE -> {
+                if (_isRecording.value && !_isPaused.value) {
+                    _isPaused.value = true
+                    updateNotification(force = true)
+                    Log.d(TAG, "Recording paused by user")
+                }
+            }
+            ACTION_RESUME -> {
+                if (_isRecording.value && _isPaused.value) {
+                    _isPaused.value = false
+                    updateNotification(force = true)
+                    Log.d(TAG, "Recording resumed by user")
+                }
+            }
             ACTION_SET_RAT_LOCK -> {
                 val lockModeStr = intent.getStringExtra(EXTRA_RAT_LOCK)
                 val lockTypeStr = intent.getStringExtra(EXTRA_LOCK_TYPE)
@@ -355,6 +372,7 @@ class DriveTestForegroundService : Service() {
         }
 
         activeSessionId = session.id
+        _isPaused.value = false
         _isRecording.value = true
         _samplesList.value = session.samples
         CloudTelemetrySyncManager.markSessionStarted(session)
@@ -454,7 +472,9 @@ class DriveTestForegroundService : Service() {
                         RatLockMode.NR_ONLY -> (metrics.nr != null || metrics.ratType == RatType.NR_NSA)
                     }
 
-                    if (loc == null) {
+                    if (_isPaused.value) {
+                        // Keep live GPS & cell metrics fresh for the UI while paused, without persisting points.
+                    } else if (loc == null) {
                         SessionDiagnostics.incDroppedNoLocation()
                     } else if (gpsStale) {
                         SessionDiagnostics.incDroppedStaleGps()
@@ -556,6 +576,7 @@ class DriveTestForegroundService : Service() {
         }
         releaseWakeLock()
         _isGpsStale.value = false
+        _isPaused.value = false
         _isRecording.value = false
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
@@ -574,9 +595,11 @@ class DriveTestForegroundService : Service() {
                 }
 
                 val cloudCfg = CloudConfigRepository.config.value
-                val baseUrl = ActiveQosEngine.resolveBaseUrl(qosCfg.customBaseUrl, cloudCfg.cloudUploadUrl)
+                val endpoint = CloudConfigRepository.qosEndpointState.value
+                val baseUrl = endpoint.resolvedUrl
                 if (baseUrl == null) {
-                    _qosStatusMessage.value = "Set Active QoS URL in Settings"
+                    _qosStatusMessage.value = "Configure Worker/QoS URL in Settings first"
+                    _qosRunState.value = QosRunState.Error(QosRunErrorKind.CONFIG_REQUIRED)
                     delay(3000L)
                     continue
                 }
@@ -762,6 +785,8 @@ class DriveTestForegroundService : Service() {
 
         const val ACTION_START = "com.drivetest.lte5g.action.START"
         const val ACTION_STOP = "com.drivetest.lte5g.action.STOP"
+        const val ACTION_PAUSE = "com.drivetest.lte5g.action.PAUSE"
+        const val ACTION_RESUME = "com.drivetest.lte5g.action.RESUME"
         const val ACTION_NEW_SESSION = "com.drivetest.lte5g.action.NEW_SESSION"
         const val ACTION_SET_RAT_LOCK = "com.drivetest.lte5g.action.SET_RAT_LOCK"
         const val ACTION_SET_CADENCE = "com.drivetest.lte5g.action.SET_CADENCE"
@@ -781,6 +806,9 @@ class DriveTestForegroundService : Service() {
 
         private val _isRecording = MutableStateFlow(false)
         val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
+
+        private val _isPaused = MutableStateFlow(false)
+        val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
 
         private val _isDualSimMode = MutableStateFlow(false)
         val isDualSimMode: StateFlow<Boolean> = _isDualSimMode.asStateFlow()
@@ -836,6 +864,40 @@ class DriveTestForegroundService : Service() {
         private val _qosStatusMessage = MutableStateFlow<String?>(null)
         val qosStatusMessage: StateFlow<String?> = _qosStatusMessage.asStateFlow()
 
+        private val _qosRunState = MutableStateFlow<QosRunState>(QosRunState.Idle)
+        val qosRunState: StateFlow<QosRunState> = _qosRunState.asStateFlow()
+
+        private val _qosHistory = MutableStateFlow<List<QosMetrics>>(emptyList())
+        val qosHistory: StateFlow<List<QosMetrics>> = _qosHistory.asStateFlow()
+
+        private const val MAX_QOS_HISTORY = 12
+
+        fun clearStaleQosConfigWarning() {
+            if (CloudConfigRepository.qosEndpointState.value.isValid) {
+                val curState = _qosRunState.value
+                if (curState is QosRunState.Error && curState.kind == QosRunErrorKind.CONFIG_REQUIRED) {
+                    _qosRunState.value = QosRunState.Idle
+                }
+                val msg = _qosStatusMessage.value
+                if (msg != null && (msg.contains("Configure Worker/QoS URL", ignoreCase = true) ||
+                        msg.contains("Set Active QoS URL", ignoreCase = true))
+                ) {
+                    _qosStatusMessage.value = null
+                }
+            }
+        }
+
+        suspend fun testQosConnection(context: Context, candidateBaseUrl: String): QosConnectionTestResult {
+            CloudConfigRepository.init(context)
+            val authToken = CloudConfigRepository.config.value.firebaseAuthToken
+            return kotlinx.coroutines.withContext(Dispatchers.IO) {
+                sharedQosEngine.testConnection(
+                    baseUrl = candidateBaseUrl,
+                    authToken = authToken
+                )
+            }
+        }
+
         private val sharedQosEngine = ActiveQosEngine()
         private val qosExecutionBusy = AtomicBoolean(false)
         private val manualQosScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -850,6 +912,7 @@ class DriveTestForegroundService : Service() {
         ) {
             if (!qosExecutionBusy.compareAndSet(false, true)) return
             _isQosRunning.value = true
+            _qosRunState.value = QosRunState.Running
             try {
                 val previous = _latestQosMetrics.value
                 val result = if (runThroughput) {
@@ -876,14 +939,23 @@ class DriveTestForegroundService : Service() {
                         _isQosDataCapReached.value = true
                     }
                 }
-                if (result.pingMs == null && result.downloadMbps == null && result.uploadMbps == null) {
-                    _qosStatusMessage.value = "QoS probe failed (${result.serverLabel ?: "network"})"
-                } else if (!_isQosDataCapReached.value) {
-                    _qosStatusMessage.value = null
+                val hasAnyReading = result.pingMs != null || result.downloadMbps != null || result.uploadMbps != null
+                if (!hasAnyReading) {
+                    val hostLabel = result.serverLabel ?: "network"
+                    _qosStatusMessage.value = "QoS probe failed ($hostLabel)"
+                    _qosRunState.value = QosRunState.Error(QosRunErrorKind.PROBE_FAILED, hostLabel)
+                } else {
+                    _qosHistory.value = (_qosHistory.value + result).takeLast(MAX_QOS_HISTORY)
+                    _qosRunState.value = QosRunState.Success(result)
+                    if (!_isQosDataCapReached.value) {
+                        _qosStatusMessage.value = null
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Active QoS execution error: ${e.message}")
-                _qosStatusMessage.value = "QoS error: ${e.message ?: e.javaClass.simpleName}"
+                val detail = e.message ?: e.javaClass.simpleName
+                _qosStatusMessage.value = "QoS error: $detail"
+                _qosRunState.value = QosRunState.Error(QosRunErrorKind.NETWORK_ERROR, detail)
             } finally {
                 _isQosRunning.value = false
                 qosExecutionBusy.set(false)
@@ -894,11 +966,14 @@ class DriveTestForegroundService : Service() {
             CloudConfigRepository.init(context)
             val qosCfg = CloudConfigRepository.activeQosConfig.value
             val cloudCfg = CloudConfigRepository.config.value
-            val baseUrl = ActiveQosEngine.resolveBaseUrl(qosCfg.customBaseUrl, cloudCfg.cloudUploadUrl)
+            val endpoint = CloudConfigRepository.qosEndpointState.value
+            val baseUrl = endpoint.resolvedUrl
             if (baseUrl == null) {
                 _qosStatusMessage.value = "Configure Worker/QoS URL in Settings first"
+                _qosRunState.value = QosRunState.Error(QosRunErrorKind.CONFIG_REQUIRED)
                 return
             }
+            _qosStatusMessage.value = null
             val runThroughput = qosCfg.mode != ActiveQosMode.PING_ONLY
             manualQosScope.launch {
                 executeQosCycle(
@@ -975,6 +1050,30 @@ class DriveTestForegroundService : Service() {
                 context.startService(intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed sending ACTION_STOP", e)
+            }
+        }
+
+        fun pause(context: Context) {
+            if (!_isRecording.value) return
+            val intent = Intent(context, DriveTestForegroundService::class.java).apply {
+                action = ACTION_PAUSE
+            }
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed sending ACTION_PAUSE", e)
+            }
+        }
+
+        fun resume(context: Context) {
+            if (!_isRecording.value) return
+            val intent = Intent(context, DriveTestForegroundService::class.java).apply {
+                action = ACTION_RESUME
+            }
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed sending ACTION_RESUME", e)
             }
         }
 

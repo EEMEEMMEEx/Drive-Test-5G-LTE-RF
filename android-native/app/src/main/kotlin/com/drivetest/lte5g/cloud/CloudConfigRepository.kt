@@ -10,6 +10,9 @@ import android.util.Log
 import com.drivetest.lte5g.BuildConfig
 import com.drivetest.lte5g.model.ActiveQosConfig
 import com.drivetest.lte5g.model.ActiveQosMode
+import com.drivetest.lte5g.qos.ActiveQosEngine
+import com.drivetest.lte5g.qos.QosEndpointState
+import com.drivetest.lte5g.qos.QosUrlValidationResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -275,6 +278,22 @@ object CloudConfigRepository {
     private val _activeQosConfig = MutableStateFlow(ActiveQosConfig())
     val activeQosConfig: StateFlow<ActiveQosConfig> = _activeQosConfig.asStateFlow()
 
+    private val _qosEndpointState = MutableStateFlow(
+        ActiveQosEngine.resolveEndpointState(
+            customBaseUrl = _activeQosConfig.value.customBaseUrl,
+            cloudUploadUrl = _config.value.cloudUploadUrl
+        )
+    )
+    /** Single reactive source of truth for the active QoS server endpoint observed by Settings, Dashboard, and Service. */
+    val qosEndpointState: StateFlow<QosEndpointState> = _qosEndpointState.asStateFlow()
+
+    private fun refreshQosEndpointState() {
+        _qosEndpointState.value = ActiveQosEngine.resolveEndpointState(
+            customBaseUrl = _activeQosConfig.value.customBaseUrl,
+            cloudUploadUrl = _config.value.cloudUploadUrl
+        )
+    }
+
     fun init(context: Context) {
         val appContext = context.applicationContext
         deviceDefaultIdProvider = {
@@ -497,6 +516,7 @@ object CloudConfigRepository {
                 sessionDataCapMb = sp.getInt(KEY_QOS_SESSION_CAP_MB, 100)
             )
         )
+        refreshQosEndpointState()
     }
 
     private fun parseSyncState(raw: String?): VehicleIdSyncState {
@@ -1196,6 +1216,7 @@ object CloudConfigRepository {
     fun updateActiveQosConfig(config: ActiveQosConfig) {
         val sanitized = sanitizeQosConfig(config)
         _activeQosConfig.value = sanitized
+        refreshQosEndpointState()
         prefs?.edit()?.apply {
             putString(KEY_QOS_MODE, sanitized.mode.name)
             putString(KEY_QOS_CUSTOM_BASE_URL, sanitized.customBaseUrl)
@@ -1208,14 +1229,42 @@ object CloudConfigRepository {
         }
     }
 
-    private fun sanitizeQosConfig(raw: ActiveQosConfig): ActiveQosConfig = raw.copy(
-        customBaseUrl = raw.customBaseUrl.trim(),
-        pingIntervalSec = raw.pingIntervalSec.coerceIn(5, 60),
-        throughputIntervalSec = raw.throughputIntervalSec.coerceIn(15, 300),
-        downloadSizeMb = raw.downloadSizeMb.coerceIn(1, 10),
-        uploadSizeMb = raw.uploadSizeMb.coerceIn(1, 5),
-        sessionDataCapMb = raw.sessionDataCapMb.coerceIn(10, 2000)
-    )
+    /**
+     * Validates, normalizes, and persists the custom QoS base URL (or clears it when blank).
+     * Rejects invalid non-empty URLs without overwriting the existing persisted value.
+     */
+    fun saveCustomQosBaseUrl(rawUrl: String): QosUrlValidationResult {
+        val cleaned = ActiveQosEngine.normalizeInputUrl(rawUrl)
+        if (cleaned.isEmpty()) {
+            updateActiveQosConfig(_activeQosConfig.value.copy(customBaseUrl = ""))
+            return QosUrlValidationResult.Valid(normalizedUrl = "", host = "")
+        }
+        val validation = ActiveQosEngine.validateBaseUrl(cleaned)
+        if (validation is QosUrlValidationResult.Valid) {
+            updateActiveQosConfig(_activeQosConfig.value.copy(customBaseUrl = validation.normalizedUrl))
+        }
+        return validation
+    }
+
+    private fun sanitizeQosConfig(raw: ActiveQosConfig): ActiveQosConfig {
+        val cleanedUrl = ActiveQosEngine.normalizeInputUrl(raw.customBaseUrl)
+        val normalizedUrl = if (cleanedUrl.isEmpty()) {
+            ""
+        } else {
+            when (val res = ActiveQosEngine.validateBaseUrl(cleanedUrl)) {
+                is QosUrlValidationResult.Valid -> res.normalizedUrl
+                is QosUrlValidationResult.Invalid -> cleanedUrl
+            }
+        }
+        return raw.copy(
+            customBaseUrl = normalizedUrl,
+            pingIntervalSec = raw.pingIntervalSec.coerceIn(5, 60),
+            throughputIntervalSec = raw.throughputIntervalSec.coerceIn(15, 300),
+            downloadSizeMb = raw.downloadSizeMb.coerceIn(1, 10),
+            uploadSizeMb = raw.uploadSizeMb.coerceIn(1, 5),
+            sessionDataCapMb = raw.sessionDataCapMb.coerceIn(10, 2000)
+        )
+    }
 
     fun resetForTesting() {
         prefs = null
@@ -1251,6 +1300,7 @@ object CloudConfigRepository {
         )
         _sessionStatuses.value = emptyMap()
         _activeQosConfig.value = ActiveQosConfig()
+        refreshQosEndpointState()
     }
 
     internal fun setConfigForTesting(config: CloudConfig, installId: String? = null) {
@@ -1258,5 +1308,6 @@ object CloudConfigRepository {
         if (installId != null) {
             inMemoryInstallId = installId
         }
+        refreshQosEndpointState()
     }
 }
