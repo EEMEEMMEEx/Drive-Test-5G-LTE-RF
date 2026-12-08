@@ -1,5 +1,5 @@
 /**
- * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.20.0
+ * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.20.1
  *
  * Read-only backup exporter for Firebase RTDB archived sessions (/fleet/sessions & /fleet/trails).
  * Features:
@@ -743,7 +743,7 @@
     const headerMeta = {
       schemaVersion: BACKUP_SCHEMA_VERSION,
       format: 'drive-test-noc-backup-json',
-      consoleVersion: context.consoleVersion || '1.20.0',
+      consoleVersion: context.consoleVersion || '1.20.1',
       readOnly: true,
       exportedAt: exportedAt.getTime(),
       exportedAtIso: exportedAt.toISOString(),
@@ -969,7 +969,7 @@
 
     const serializerContext = {
       exportedAt,
-      consoleVersion: options.consoleVersion || '1.20.0',
+      consoleVersion: options.consoleVersion || '1.20.1',
       firebaseUrl: options.firebaseUrl,
       scope: options.scope || 'all',
       vehicleId: options.vehicleId || null,

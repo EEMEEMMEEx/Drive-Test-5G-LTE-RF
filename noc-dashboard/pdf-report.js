@@ -1,5 +1,5 @@
 /**
- * Browser-side A4 Vector Site Acceptance PDF / Print Report Generator (v1.20.0)
+ * Browser-side A4 Vector Site Acceptance PDF / Print Report Generator (v1.20.1)
  * Pure JS (UMD: window.NOCPdfReport + CommonJS for Node tests), zero external dependencies.
  * Parity with Android PdfReportExporter.kt & KmlExporter.kt:
  * - 5-tier RSRP distribution (% SIM 1 vs SIM 2 + Delta)
@@ -11,12 +11,13 @@
 (function initNocPdfReport(global) {
   'use strict';
 
+  // Synchronized with the NOC map / legend 3GPP RSRP tiers (see app.js COLORS, styles.css --tier*).
   const RSRP_TIERS = [
-    { key: 1, label: '≥ -85 dBm (Excellent)', hex: '#10b981' },
-    { key: 2, label: '-85 to -95 dBm (Good)', hex: '#22c55e' },
-    { key: 3, label: '-95 to -105 dBm (Fair)', hex: '#eab308' },
-    { key: 4, label: '-105 to -115 dBm (Poor)', hex: '#f97316' },
-    { key: 5, label: '< -115 dBm (Bad)', hex: '#ef4444' }
+    { key: 1, label: '≥ -80 dBm (Excellent)', hex: '#10b981' },
+    { key: 2, label: '-80 to -90 dBm (Good)', hex: '#38bdf8' },
+    { key: 3, label: '-90 to -100 dBm (Fair)', hex: '#f59e0b' },
+    { key: 4, label: '-100 to -110 dBm (Poor)', hex: '#f97316' },
+    { key: 5, label: '< -110 dBm (Coverage Hole)', hex: '#ef4444' }
   ];
 
   function escapeHtml(str) {
@@ -29,10 +30,10 @@
   }
 
   function rsrpTier(val) {
-    if (val >= -85) return 1;
-    if (val >= -95) return 2;
-    if (val >= -105) return 3;
-    if (val >= -115) return 4;
+    if (val >= -80) return 1;
+    if (val >= -90) return 2;
+    if (val >= -100) return 3;
+    if (val >= -110) return 4;
     return 5;
   }
 
@@ -170,7 +171,7 @@
     const exportedAt = context.exportedAt instanceof Date ? context.exportedAt : new Date();
     return {
       title: context.title || 'RF Field Suite — Site Acceptance & Audit Report',
-      consoleVersion: context.consoleVersion || '1.20.0',
+      consoleVersion: context.consoleVersion || '1.20.1',
       generatedAt: exportedAt.toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
       sessionCount: sessions.length,
       sessionNames: sessions.map((s) => s.metadata?.sessionName || s.metadata?.sessionId || 'Session'),
@@ -410,7 +411,7 @@
 </style>
 </head>
 <body>
-  <div class="print-bar"><button class="print-btn" onclick="window.print()">Print / Save as PDF</button></div>
+  <div class="print-bar"><button class="print-btn" id="noc-print-btn" type="button">Print / Save as PDF</button></div>
   <div class="header">
     <div>
       <h1>${escapeHtml(model.title)}</h1>
@@ -486,6 +487,12 @@
       doc.open();
       doc.write(htmlDoc);
       doc.close();
+      const printBtn = doc.getElementById('noc-print-btn');
+      if (printBtn) {
+        printBtn.addEventListener('click', () => {
+          try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch { /* ignore */ }
+        });
+      }
       setTimeout(() => {
         try {
           iframe.contentWindow.focus();

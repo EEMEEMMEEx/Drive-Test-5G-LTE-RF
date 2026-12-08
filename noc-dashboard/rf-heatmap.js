@@ -15,16 +15,16 @@
   // ---------------------------------------------------------------------------
   const RF_TIERS = {
     RSRP: [
-      { tier: 1, min: -80, max: -55,  color: '#10b981', rgb: [16, 185, 129], label: '≥ -80 dBm',   name: 'Excellent' },
-      { tier: 2, min: -90, max: -80,  color: '#38bdf8', rgb: [56, 189, 248], label: '-80 to -90 dBm', name: 'Good' },
-      { tier: 3, min: -100, max: -90, color: '#f59e0b', rgb: [245, 158, 11], label: '-90 to -100 dBm', name: 'Fair' },
-      { tier: 4, min: -110, max: -100, color: '#f97316', rgb: [249, 115, 22], label: '-100 to -110 dBm', name: 'Poor' },
-      { tier: 5, min: -135, max: -110, color: '#ef4444', rgb: [239, 68, 68], label: '< -110 dBm',   name: 'Coverage Hole' }
+      { tier: 1, min: -85, max: -55,  color: '#10b981', rgb: [16, 185, 129], label: '≥ -85 dBm',   name: 'Excellent' },
+      { tier: 2, min: -95, max: -85,  color: '#22c55e', rgb: [34, 197, 94],  label: '-85 to -95 dBm', name: 'Good' },
+      { tier: 3, min: -105, max: -95, color: '#eab308', rgb: [234, 179, 8],  label: '-95 to -105 dBm', name: 'Fair' },
+      { tier: 4, min: -115, max: -105, color: '#f97316', rgb: [249, 115, 22], label: '-105 to -115 dBm', name: 'Poor' },
+      { tier: 5, min: -135, max: -115, color: '#ef4444', rgb: [239, 68, 68], label: '< -115 dBm',   name: 'Coverage Hole' }
     ],
     SINR: [
       { tier: 1, min: 20, max: 30,  color: '#10b981', rgb: [16, 185, 129], label: '≥ 20 dB',   name: 'Excellent' },
-      { tier: 2, min: 13, max: 20,  color: '#38bdf8', rgb: [56, 189, 248], label: '13 to 20 dB', name: 'Good' },
-      { tier: 3, min: 5,  max: 13,  color: '#f59e0b', rgb: [245, 158, 11], label: '5 to 13 dB',  name: 'Fair' },
+      { tier: 2, min: 13, max: 20,  color: '#22c55e', rgb: [34, 197, 94],  label: '13 to 20 dB', name: 'Good' },
+      { tier: 3, min: 5,  max: 13,  color: '#eab308', rgb: [234, 179, 8],  label: '5 to 13 dB',  name: 'Fair' },
       { tier: 4, min: 0,  max: 5,   color: '#f97316', rgb: [249, 115, 22], label: '0 to 5 dB',   name: 'Poor' },
       { tier: 5, min: -10, max: 0,  color: '#ef4444', rgb: [239, 68, 68], label: '< 0 dB',      name: 'Interference' }
     ]
@@ -50,15 +50,15 @@
     if (mode === 'stepped') {
       if (isSinr) {
         if (val >= 20) return [16, 185, 129];
-        if (val >= 13) return [56, 189, 248];
-        if (val >= 5)  return [245, 158, 11];
+        if (val >= 13) return [34, 197, 94];
+        if (val >= 5)  return [234, 179, 8];
         if (val >= 0)  return [249, 115, 22];
         return [239, 68, 68];
       } else {
-        if (val >= -80)  return [16, 185, 129];
-        if (val >= -90)  return [56, 189, 248];
-        if (val >= -100) return [245, 158, 11];
-        if (val >= -110) return [249, 115, 22];
+        if (val >= -85)  return [16, 185, 129];
+        if (val >= -95)  return [34, 197, 94];
+        if (val >= -105) return [234, 179, 8];
+        if (val >= -115) return [249, 115, 22];
         return [239, 68, 68];
       }
     }
@@ -66,16 +66,16 @@
     // Continuous smooth gradient mode
     if (isSinr) {
       if (val >= 20) return [16, 185, 129];
-      if (val >= 13) return lerpRgb([56, 189, 248], [16, 185, 129], (val - 13) / 7);
-      if (val >= 5)  return lerpRgb([245, 158, 11], [56, 189, 248], (val - 5) / 8);
-      if (val >= 0)  return lerpRgb([249, 115, 22], [245, 158, 11], val / 5);
+      if (val >= 13) return lerpRgb([34, 197, 94], [16, 185, 129], (val - 13) / 7);
+      if (val >= 5)  return lerpRgb([234, 179, 8], [34, 197, 94], (val - 5) / 8);
+      if (val >= 0)  return lerpRgb([249, 115, 22], [234, 179, 8], val / 5);
       return lerpRgb([239, 68, 68], [249, 115, 22], Math.max(0, (val + 10) / 10));
     } else {
-      if (val >= -80)  return [16, 185, 129];
-      if (val >= -90)  return lerpRgb([56, 189, 248], [16, 185, 129], (val + 90) / 10);
-      if (val >= -100) return lerpRgb([245, 158, 11], [56, 189, 248], (val + 100) / 10);
-      if (val >= -110) return lerpRgb([249, 115, 22], [245, 158, 11], (val + 110) / 10);
-      return lerpRgb([239, 68, 68], [249, 115, 22], Math.max(0, (val + 125) / 15));
+      if (val >= -85)  return [16, 185, 129];
+      if (val >= -95)  return lerpRgb([34, 197, 94], [16, 185, 129], (val + 95) / 10);
+      if (val >= -105) return lerpRgb([234, 179, 8], [34, 197, 94], (val + 105) / 10);
+      if (val >= -115) return lerpRgb([249, 115, 22], [234, 179, 8], (val + 115) / 10);
+      return lerpRgb([239, 68, 68], [249, 115, 22], Math.max(0, (val + 130) / 15));
     }
   }
 

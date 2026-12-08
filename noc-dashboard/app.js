@@ -1,5 +1,5 @@
 /**
- * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.20.0
+ * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.20.1
  * Features:
  * 1. 100% Real-Time Live Fleet Telemetry & Multi-SIM RF Inspector + Active QoS
  * 2. Historical Session Playback with Timeline Scrubber & Marker Animation
@@ -9,26 +9,56 @@
  * 6. Shared Cell Site / Sector Overlay (Firebase RTDB Sync + Overshooting & Swap Diagnostics)
  */
 
-const NOC_VERSION = '1.20.0';
+const NOC_VERSION = '1.20.1';
 
 // ---------------------------------------------------------------------------
 // Color Palettes & Thresholds
 // ---------------------------------------------------------------------------
 const COLORS = {
-  tier1: '#10b981', // >= -80 dBm (Excellent)
-  tier2: '#38bdf8', // -80 to -90 dBm (Good)
-  tier3: '#f59e0b', // -90 to -100 dBm (Fair)
-  tier4: '#f97316', // -100 to -110 dBm (Poor)
-  tier5: '#ef4444'  // < -110 dBm (Coverage Hole)
+  tier1: '#10b981', // >= -85 dBm (Excellent)
+  tier2: '#22c55e', // -85 to -95 dBm (Good)
+  tier3: '#eab308', // -95 to -105 dBm (Fair)
+  tier4: '#f97316', // -105 to -115 dBm (Poor)
+  tier5: '#ef4444'  // < -115 dBm (Coverage Hole)
 };
+
+// ---------------------------------------------------------------------------
+// Safe DOM helpers — untrusted telemetry is NEVER interpolated into HTML.
+// All dynamic text goes through textContent; only trusted static SVG markup
+// uses trustedHtml(). Event handling is delegated (see DOMContentLoaded).
+// ---------------------------------------------------------------------------
+function makeEl(tag, options = {}) {
+  const node = document.createElement(tag);
+  if (options.className) node.className = options.className;
+  if (options.text !== undefined && options.text !== null) node.textContent = String(options.text);
+  if (options.attrs) {
+    Object.keys(options.attrs).forEach((key) => {
+      const value = options.attrs[key];
+      if (value !== undefined && value !== null) node.setAttribute(key, String(value));
+    });
+  }
+  if (options.trustedHtml) node.innerHTML = options.trustedHtml;
+  return node;
+}
+
+const TRUSTED_ICONS = {
+  radar: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.93 4.93a10 10 0 0 1 14.14 0"/><path d="M7.76 7.76a6 6 0 0 1 8.48 0"/><circle cx="12" cy="12" r="2"/><path d="M12 14v8"/></svg>',
+  warning: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+};
+
+/** Replace all children of `parent` with `nodes` (no HTML parsing of data). */
+function replaceChildrenSafe(parent, nodes) {
+  if (!parent) return;
+  parent.replaceChildren(...nodes);
+}
 
 function getRsrpColor(rsrp) {
   if (rsrp === null || rsrp === undefined || isNaN(rsrp)) return '#94a3b8';
   const val = Number(rsrp);
-  if (val >= -80) return COLORS.tier1;
-  if (val >= -90) return COLORS.tier2;
-  if (val >= -100) return COLORS.tier3;
-  if (val >= -110) return COLORS.tier4;
+  if (val >= -85) return COLORS.tier1;
+  if (val >= -95) return COLORS.tier2;
+  if (val >= -105) return COLORS.tier3;
+  if (val >= -115) return COLORS.tier4;
   return COLORS.tier5;
 }
 
@@ -287,11 +317,18 @@ function renderCellSiteSectors() {
       fillColor: '#38bdf8',
       fillOpacity: 0.18
     });
-    const popupHtml =
-      `<strong>${site.siteName}</strong><br/>` +
-      `PCI: <b>${site.pci ?? 'N/A'}</b> · Azimuth: <b>${site.azimuth}°</b> (${site.beamwidth}°)<br/>` +
-      `Band: ${site.band || 'N/A'} · Operator: ${site.operator || 'N/A'}`;
-    poly.bindPopup(popupHtml);
+    // DOM-built popup: imported CSV site names are untrusted text, never HTML.
+    const popupNode = makeEl('div');
+    popupNode.appendChild(makeEl('strong', { text: site.siteName ?? 'N/A' }));
+    popupNode.appendChild(makeEl('br'));
+    popupNode.appendChild(makeEl('span', {
+      text: `PCI: ${site.pci ?? 'N/A'} · Azimuth: ${site.azimuth}° (${site.beamwidth}°)`
+    }));
+    popupNode.appendChild(makeEl('br'));
+    popupNode.appendChild(makeEl('span', {
+      text: `Band: ${site.band || 'N/A'} · Operator: ${site.operator || 'N/A'}`
+    }));
+    poly.bindPopup(popupNode);
     poly.addTo(state.cellSites.sectorLayer);
 
     L.circleMarker([site.lat, site.lon], {
@@ -533,11 +570,11 @@ function updateLegendForMetric() {
   } else {
     titleEl.textContent = 'RSRP SIGNAL TIERS (3GPP / ITU-R)';
     scaleEl.innerHTML = `
-      <div class="scale-item"><span class="tier-pill bg-tier1">T1</span><span class="tier-range">&ge; -80 dBm</span><span class="tier-name">Excellent</span></div>
-      <div class="scale-item"><span class="tier-pill bg-tier2">T2</span><span class="tier-range">-80 to -90 dBm</span><span class="tier-name">Good</span></div>
-      <div class="scale-item"><span class="tier-pill bg-tier3">T3</span><span class="tier-range">-90 to -100 dBm</span><span class="tier-name">Fair</span></div>
-      <div class="scale-item"><span class="tier-pill bg-tier4">T4</span><span class="tier-range">-100 to -110 dBm</span><span class="tier-name">Poor</span></div>
-      <div class="scale-item"><span class="tier-pill bg-tier5">T5</span><span class="tier-range">&lt; -110 dBm</span><span class="tier-name">Hole</span></div>
+      <div class="scale-item"><span class="tier-pill bg-tier1">T1</span><span class="tier-range">&ge; -85 dBm</span><span class="tier-name">Excellent</span></div>
+      <div class="scale-item"><span class="tier-pill bg-tier2">T2</span><span class="tier-range">-85 to -95 dBm</span><span class="tier-name">Good</span></div>
+      <div class="scale-item"><span class="tier-pill bg-tier3">T3</span><span class="tier-range">-95 to -105 dBm</span><span class="tier-name">Fair</span></div>
+      <div class="scale-item"><span class="tier-pill bg-tier4">T4</span><span class="tier-range">-105 to -115 dBm</span><span class="tier-name">Poor</span></div>
+      <div class="scale-item"><span class="tier-pill bg-tier5">T5</span><span class="tier-range">&lt; -115 dBm</span><span class="tier-name">Hole</span></div>
     `;
   }
 }
@@ -548,18 +585,29 @@ function updateLegendForMetric() {
 function createVehicleIcon(vehicleId, bearing = 0, alertState = 'NORMAL') {
   const isAlert = alertState === 'COVERAGE_HOLE' || alertState === 'INTERFERENCE';
   const glowColor = isAlert ? '#ef4444' : '#38bdf8';
+  const safeBearing = Number.isFinite(Number(bearing)) ? Number(bearing) : 0;
 
-  const html = `
-    <div class="custom-vehicle-marker" style="transform: rotate(${bearing}deg);">
-      <div class="vehicle-halo" style="box-shadow: 0 0 14px ${glowColor}; border-color: ${glowColor};"></div>
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="${glowColor}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round">
-        <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/>
-      </svg>
-      <div class="vehicle-marker-tag" style="transform: rotate(-${bearing}deg); border-color: ${glowColor};">${vehicleId}</div>
-    </div>
-  `;
+  // DOM-built marker: vehicleId is text, never HTML/JS source (XSS-safe).
+  const root = makeEl('div', {
+    className: 'custom-vehicle-marker',
+    trustedHtml: '<svg width="26" height="26" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>'
+  });
+  root.style.transform = `rotate(${safeBearing}deg)`;
+  const svg = root.querySelector('svg');
+  if (svg) svg.setAttribute('fill', glowColor);
+
+  const halo = makeEl('div', { className: 'vehicle-halo' });
+  halo.style.boxShadow = `0 0 14px ${glowColor}`;
+  halo.style.borderColor = glowColor;
+  root.prepend(halo);
+
+  const tag = makeEl('div', { className: 'vehicle-marker-tag', text: vehicleId });
+  tag.style.transform = `rotate(${-safeBearing}deg)`;
+  tag.style.borderColor = glowColor;
+  root.appendChild(tag);
+
   return L.divIcon({
-    html: html,
+    html: root,
     className: 'leaflet-vehicle-icon',
     iconSize: [34, 34],
     iconAnchor: [17, 17]
@@ -568,17 +616,28 @@ function createVehicleIcon(vehicleId, bearing = 0, alertState = 'NORMAL') {
 
 function createPlaybackMarkerIcon(label = 'PLAYBACK', bearing = 0, rsrp = -85) {
   const color = getRsrpColor(rsrp);
-  const html = `
-    <div class="custom-playback-marker" style="transform: rotate(${bearing}deg);">
-      <div class="playback-marker-halo" style="border-color: ${color}; box-shadow: 0 0 18px ${color};"></div>
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="${color}" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round">
-        <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/>
-      </svg>
-      <div class="playback-marker-tag" style="transform: rotate(-${bearing}deg); border-color: ${color};">${label}</div>
-    </div>
-  `;
+  const safeBearing = Number.isFinite(Number(bearing)) ? Number(bearing) : 0;
+
+  const root = makeEl('div', {
+    className: 'custom-playback-marker',
+    trustedHtml: '<svg width="26" height="26" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>'
+  });
+  root.style.transform = `rotate(${safeBearing}deg)`;
+  const svg = root.querySelector('svg');
+  if (svg) svg.setAttribute('fill', color);
+
+  const halo = makeEl('div', { className: 'playback-marker-halo' });
+  halo.style.borderColor = color;
+  halo.style.boxShadow = `0 0 18px ${color}`;
+  root.prepend(halo);
+
+  const tag = makeEl('div', { className: 'playback-marker-tag', text: label });
+  tag.style.transform = `rotate(${-safeBearing}deg)`;
+  tag.style.borderColor = color;
+  root.appendChild(tag);
+
   return L.divIcon({
-    html: html,
+    html: root,
     className: 'leaflet-vehicle-icon',
     iconSize: [34, 34],
     iconAnchor: [17, 17]
@@ -717,38 +776,47 @@ function renderVehicleRoster() {
     return;
   }
 
-  let html = '';
+  const cards = [];
   state.vehicles.forEach((entry, vId) => {
-    const d = entry.data;
+    const d = entry.data || {};
     const isSelected = state.selectedVehicleId === vId;
     const rsrpColor = getRsrpColor(d.rsrp);
 
-    html += `
-      <div class="vehicle-card ${isSelected ? 'selected' : ''}" onclick="selectVehicle('${vId}')">
-        <div class="veh-top">
-          <span class="veh-id">${d.vehicleId}</span>
-          <span class="veh-status status-recording">● STREAMING</span>
-        </div>
-        <div class="veh-name">${d.operator || 'Field Unit'} • ${d.rat || '5G/LTE'}</div>
-        <div class="veh-metrics-row">
-          <div class="veh-metrics-item">
-            <span class="lbl">RAT / BAND</span>
-            <span class="val text-cyan">${d.rat || 'LTE'} ${d.band || ''}</span>
-          </div>
-          <div class="veh-metrics-item">
-            <span class="lbl">RSRP</span>
-            <span class="val" style="color: ${rsrpColor};">${d.rsrp !== undefined ? d.rsrp + ' dBm' : '—'}</span>
-          </div>
-          <div class="veh-metrics-item">
-            <span class="lbl">SPEED</span>
-            <span class="val">${Math.round(d.speedKmh || 0)} km/h</span>
-          </div>
-        </div>
-      </div>
-    `;
+    const card = makeEl('div', {
+      className: `vehicle-card${isSelected ? ' selected' : ''}`,
+      attrs: {
+        'data-vehicle-id': vId,
+        role: 'button',
+        tabindex: '0',
+        'aria-label': `Select vehicle ${d.vehicleId || vId}`
+      }
+    });
+    const top = makeEl('div', { className: 'veh-top' });
+    top.appendChild(makeEl('span', { className: 'veh-id', text: d.vehicleId || vId }));
+    top.appendChild(makeEl('span', { className: 'veh-status status-recording', text: '● STREAMING' }));
+    card.appendChild(top);
+    card.appendChild(makeEl('div', {
+      className: 'veh-name',
+      text: `${d.operator || 'Field Unit'} • ${d.rat || '5G/LTE'}`
+    }));
+
+    const metrics = makeEl('div', { className: 'veh-metrics-row' });
+    const addMetric = (label, value, cls) => {
+      const item = makeEl('div', { className: 'veh-metrics-item' });
+      item.appendChild(makeEl('span', { className: 'lbl', text: label }));
+      const valEl = makeEl('span', { className: `val${cls ? ` ${cls}` : ''}`, text: value });
+      if (cls === 'rsrp-value') valEl.style.color = rsrpColor;
+      item.appendChild(valEl);
+      metrics.appendChild(item);
+    };
+    addMetric('RAT / BAND', `${d.rat || 'LTE'} ${d.band || ''}`.trim(), 'text-cyan');
+    addMetric('RSRP', d.rsrp !== undefined ? `${d.rsrp} dBm` : '—', 'rsrp-value');
+    addMetric('SPEED', `${Math.round(d.speedKmh || 0)} km/h`, '');
+    card.appendChild(metrics);
+    cards.push(card);
   });
 
-  listEl.innerHTML = html;
+  replaceChildrenSafe(listEl, cards);
 }
 
 function selectVehicle(vehicleId) {
@@ -851,20 +919,27 @@ function renderInspector(d) {
     const bar1 = document.getElementById('sim1-rsrp-bar');
     bar1.style.width = `${rsrpPercent1}%`;
     bar1.style.backgroundColor = getRsrpColor(rsrp1);
+    if (bar1.parentElement) bar1.parentElement.setAttribute('aria-valuenow', String(Math.round(rsrp1)));
   } else {
     document.getElementById('sim1-rsrp').textContent = '— dBm';
     document.getElementById('sim1-rsrp').style.color = '#94a3b8';
-    document.getElementById('sim1-rsrp-bar').style.width = '0%';
+    const bar1 = document.getElementById('sim1-rsrp-bar');
+    bar1.style.width = '0%';
+    if (bar1.parentElement) bar1.parentElement.setAttribute('aria-valuenow', '0');
   }
 
   if (d.sinr !== undefined && d.sinr !== null && !isNaN(d.sinr)) {
     const sinr1 = Number(d.sinr);
     document.getElementById('sim1-sinr').textContent = `${sinr1.toFixed(1)} dB`;
     const sinrPercent1 = Math.max(5, Math.min(100, Math.round(((sinr1 + 10) / 40) * 100)));
-    document.getElementById('sim1-sinr-bar').style.width = `${sinrPercent1}%`;
+    const sinrBar1 = document.getElementById('sim1-sinr-bar');
+    sinrBar1.style.width = `${sinrPercent1}%`;
+    if (sinrBar1.parentElement) sinrBar1.parentElement.setAttribute('aria-valuenow', String(Math.round(sinr1)));
   } else {
     document.getElementById('sim1-sinr').textContent = '— dB';
-    document.getElementById('sim1-sinr-bar').style.width = '0%';
+    const sinrBar1 = document.getElementById('sim1-sinr-bar');
+    sinrBar1.style.width = '0%';
+    if (sinrBar1.parentElement) sinrBar1.parentElement.setAttribute('aria-valuenow', '0');
   }
 
   // SIM 2 (Secondary / Benchmark)
@@ -1110,28 +1185,45 @@ function addAlert(alert) {
 
 function renderAlerts() {
   const feed = document.getElementById('alerts-feed');
+  if (!feed) return;
+
+  // Announce only the count transition, not the full re-rendered list.
+  const live = document.getElementById('alerts-live-status');
+  if (live) {
+    live.textContent = state.alerts.length === 0
+      ? 'No active RF anomalies.'
+      : `${state.alerts.length} active RF anomalies.`;
+  }
+
   if (state.alerts.length === 0) {
-    feed.innerHTML = `<div class="empty-state">No active anomalies detected in current fleet route.</div>`;
+    replaceChildrenSafe(feed, [makeEl('div', {
+      className: 'empty-state',
+      text: 'No active anomalies detected in current fleet route.'
+    })]);
     return;
   }
 
-  let html = '';
-  state.alerts.slice(0, 15).forEach((a) => {
+  const items = state.alerts.slice(0, 15).map((a) => {
     const isWarn = a.type === 'INTERFERENCE';
-    const timeStr = a.time.toLocaleTimeString();
-
-    html += `
-      <div class="alert-item ${isWarn ? 'alert-warning' : ''}" onclick="flyToCoords(${a.lat}, ${a.lon})">
-        <div class="alert-top">
-          <span class="alert-title ${isWarn ? 'warn' : ''}">${a.title}</span>
-          <span class="alert-time">${timeStr}</span>
-        </div>
-        <div class="alert-desc">${a.desc}</div>
-      </div>
-    `;
+    const item = makeEl('div', {
+      className: `alert-item${isWarn ? ' alert-warning' : ''}`,
+      attrs: {
+        'data-lat': a.lat,
+        'data-lon': a.lon,
+        role: 'button',
+        tabindex: '0',
+        'aria-label': `${a.title}. Activate to fly to the coordinates.`
+      }
+    });
+    const top = makeEl('div', { className: 'alert-top' });
+    top.appendChild(makeEl('span', { className: `alert-title${isWarn ? ' warn' : ''}`, text: a.title }));
+    top.appendChild(makeEl('span', { className: 'alert-time', text: a.time.toLocaleTimeString() }));
+    item.appendChild(top);
+    item.appendChild(makeEl('div', { className: 'alert-desc', text: a.desc }));
+    return item;
   });
 
-  feed.innerHTML = html;
+  replaceChildrenSafe(feed, items);
 }
 
 function flyToCoords(lat, lon) {
@@ -1342,18 +1434,22 @@ function renderSessionsArchive(sessionList) {
   }
 
   if (filtered.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <div class="empty-state-title">NO MATCHING SESSIONS</div>
-        <div class="empty-state-desc">No sessions match your current search or vehicle filter.</div>
-        <button type="button" class="btn-reset-filters" onclick="resetSessionFilters()">Reset Filters</button>
-      </div>
-    `;
+    const empty = makeEl('div', { className: 'empty-state' });
+    empty.appendChild(makeEl('div', { className: 'empty-state-title', text: 'NO MATCHING SESSIONS' }));
+    empty.appendChild(makeEl('div', {
+      className: 'empty-state-desc',
+      text: 'No sessions match your current search or vehicle filter.'
+    }));
+    empty.appendChild(makeEl('button', {
+      className: 'btn-reset-filters',
+      attrs: { type: 'button', 'data-action': 'reset-filters' },
+      text: 'Reset Filters'
+    }));
+    replaceChildrenSafe(container, [empty]);
     return;
   }
 
-  let html = '';
-  filtered.forEach(s => {
+  const cards = filtered.map((s) => {
     const isSelected = state.playback.currentSessionId === s.sessionId;
     const rawTs = s.startTime || s.updatedAt;
     const dateStr = formatSessionDate(rawTs);
@@ -1361,42 +1457,49 @@ function renderSessionsArchive(sessionList) {
     const hasRsrp = s.avgRsrp !== undefined && s.avgRsrp !== null && !isNaN(s.avgRsrp);
     const rsrpVal = hasRsrp ? `${Number(s.avgRsrp).toFixed(1)} dBm` : '—';
     const rsrpColor = hasRsrp ? getRsrpColor(s.avgRsrp) : '#94a3b8';
-    const vehLabel = escapeHtml(s.vehicleId || 'DT-UNIT');
-    const displayLabel = escapeHtml(s.sessionName || s.sessionId);
-    const ratLabel = escapeHtml(formatRatLabel(s.rat));
+    const vehLabel = String(s.vehicleId || 'DT-UNIT');
+    const displayLabel = String(s.sessionName || s.sessionId || '');
+    const ratLabel = String(formatRatLabel(s.rat));
     const cleanOp = String(s.operator || 'SIM 1').replace(/\s*\(SIM\s*\d+\)\s*$/i, (m) =>
       /^SIM\s*\d+:/i.test(String(s.operator || '')) ? '' : m
     );
-    const simLabel = escapeHtml(cleanOp);
-    const safeId = escapeHtml(s.sessionId);
 
-    html += `
-      <div
-        class="session-card ${isSelected ? 'selected' : ''}"
-        role="option"
-        tabindex="0"
-        aria-selected="${isSelected ? 'true' : 'false'}"
-        onclick="loadSession('${safeId}')"
-        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();loadSession('${safeId}');}"
-      >
-        <div class="session-card-top">
-          <span class="session-id" title="${vehLabel}">${vehLabel}</span>
-          <span class="session-badge">${formatCount(s.sampleCount || 0)} PTS</span>
-        </div>
-        <div class="session-meta-row">
-          <span class="session-subname" title="${displayLabel}">${displayLabel}</span>
-          <span class="session-date" title="${escapeHtml(fullIso)}">${dateStr}</span>
-        </div>
-        <div class="session-metrics-chips">
-          <span class="session-chip session-chip--rat">${ratLabel}</span>
-          <span class="session-chip" style="color: ${rsrpColor};"><span class="session-chip-dot" style="background: ${rsrpColor};"></span>RSRP ${rsrpVal}</span>
-          <span class="session-chip session-chip--sim" title="${simLabel}">${simLabel}</span>
-        </div>
-      </div>
-    `;
+    const card = makeEl('div', {
+      className: `session-card${isSelected ? ' selected' : ''}`,
+      attrs: {
+        'data-session-id': s.sessionId,
+        role: 'option',
+        tabindex: '0',
+        'aria-selected': isSelected ? 'true' : 'false',
+        'aria-label': `${displayLabel}, ${vehLabel}, ${rsrpVal}`
+      }
+    });
+
+    const top = makeEl('div', { className: 'session-card-top' });
+    top.appendChild(makeEl('span', { className: 'session-id', attrs: { title: vehLabel }, text: vehLabel }));
+    top.appendChild(makeEl('span', { className: 'session-badge', text: `${formatCount(s.sampleCount || 0)} PTS` }));
+    card.appendChild(top);
+
+    const meta = makeEl('div', { className: 'session-meta-row' });
+    meta.appendChild(makeEl('span', { className: 'session-subname', attrs: { title: displayLabel }, text: displayLabel }));
+    meta.appendChild(makeEl('span', { className: 'session-date', attrs: { title: fullIso }, text: dateStr }));
+    card.appendChild(meta);
+
+    const chips = makeEl('div', { className: 'session-metrics-chips' });
+    chips.appendChild(makeEl('span', { className: 'session-chip session-chip--rat', text: ratLabel }));
+    const rsrpChip = makeEl('span', { className: 'session-chip', text: `RSRP ${rsrpVal}` });
+    rsrpChip.style.color = rsrpColor;
+    const dot = makeEl('span', { className: 'session-chip-dot' });
+    dot.style.background = rsrpColor;
+    rsrpChip.prepend(dot);
+    chips.appendChild(rsrpChip);
+    chips.appendChild(makeEl('span', { className: 'session-chip session-chip--sim', attrs: { title: cleanOp }, text: cleanOp }));
+    card.appendChild(chips);
+
+    return card;
   });
 
-  container.innerHTML = html;
+  replaceChildrenSafe(container, cards);
 }
 
 function populateSessionDropdown(sessionList) {
@@ -2459,11 +2562,73 @@ function initMobileNav() {
 }
 
 // ---------------------------------------------------------------------------
+// Delegated interaction handlers — replace inline event attributes.
+// Bound once to stable containers so re-renders never lose listeners and
+// untrusted data never reaches an HTML attribute as executable code.
+// ---------------------------------------------------------------------------
+function initSafeDelegatedEvents() {
+  const roster = document.getElementById('vehicle-list');
+  if (roster) {
+    roster.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-vehicle-id]');
+      if (card) selectVehicle(card.dataset.vehicleId);
+    });
+    roster.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-vehicle-id]');
+      if (card) {
+        e.preventDefault();
+        selectVehicle(card.dataset.vehicleId);
+      }
+    });
+  }
+
+  const sessionList = document.getElementById('session-list');
+  if (sessionList) {
+    sessionList.addEventListener('click', (e) => {
+      const reset = e.target.closest('[data-action="reset-filters"]');
+      if (reset) {
+        resetSessionFilters();
+        return;
+      }
+      const card = e.target.closest('[data-session-id]');
+      if (card) loadSession(card.dataset.sessionId);
+    });
+    sessionList.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-session-id]');
+      if (card) {
+        e.preventDefault();
+        loadSession(card.dataset.sessionId);
+      }
+    });
+  }
+
+  const feed = document.getElementById('alerts-feed');
+  if (feed) {
+    const activate = (e) => {
+      const item = e.target.closest('[data-lat][data-lon]');
+      if (!item) return;
+      if (e.type === 'keydown') {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+      }
+      const lat = Number(item.dataset.lat);
+      const lon = Number(item.dataset.lon);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) flyToCoords(lat, lon);
+    };
+    feed.addEventListener('click', activate);
+    feed.addEventListener('keydown', activate);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // DOM Event Listeners & Bootstrapping
 // ---------------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
   initMap();
   initMobileNav();
+  initSafeDelegatedEvents();
 
   const firebaseUrl = window.ENV?.FIREBASE_DB_URL || 'https://drivetest-telemetry-default-rtdb.asia-southeast1.firebasedatabase.app';
   const firebaseToken = window.ENV?.FIREBASE_AUTH_TOKEN || '';
@@ -2804,6 +2969,19 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         stepPlayback(1);
+      } else if (e.key === '[' || e.key === ']') {
+        const speeds = Array.from(document.querySelectorAll('.speed-btn'))
+          .map((btn) => Number(btn.getAttribute('data-speed')))
+          .filter((n) => Number.isFinite(n))
+          .sort((a, b) => a - b);
+        if (speeds.length > 0) {
+          const idx = speeds.indexOf(Number(state.playback.speed));
+          const nextIdx = e.key === '['
+            ? Math.max(0, (idx === -1 ? 0 : idx) - 1)
+            : Math.min(speeds.length - 1, (idx === -1 ? 0 : idx) + 1);
+          e.preventDefault();
+          setPlaybackSpeed(speeds[nextIdx]);
+        }
       }
     }
   });

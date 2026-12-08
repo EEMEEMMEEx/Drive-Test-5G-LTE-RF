@@ -1,4 +1,4 @@
-/* NOC Dashboard CSS — Drive Test LTE/5G v1.20.0 */
+/* NOC Dashboard CSS — Drive Test LTE/5G v1.20.1 */
 /* ==========================================================================
    Design System Tokens
    ========================================================================== */
@@ -24,12 +24,12 @@
   --text-muted: #94a3b8;
   --text-dim: #8b9bb4;
 
-  /* 3GPP / ITU-R RF Signal Tiers (synchronized with rf-heatmap.js & app.js) */
-  --tier1: #10b981; /* >= -80 dBm */
-  --tier2: #38bdf8; /* -80 to -90 dBm */
-  --tier3: #f59e0b; /* -90 to -100 dBm */
-  --tier4: #f97316; /* -100 to -110 dBm */
-  --tier5: #ef4444; /* < -110 dBm */
+  /* 3GPP / ITU-R RF Signal Tiers (synchronized with Android app, rf-heatmap.js & app.js) */
+  --tier1: #10b981; /* >= -85 dBm */
+  --tier2: #22c55e; /* -85 to -95 dBm */
+  --tier3: #eab308; /* -95 to -105 dBm */
+  --tier4: #f97316; /* -105 to -115 dBm */
+  --tier5: #ef4444; /* < -115 dBm */
 
   /* Semantic Accents */
   --cyan: #38bdf8;
@@ -115,6 +115,51 @@ body {
 :focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 9999;
+  padding: 8px 14px;
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  left: 12px;
+}
+
+.panel-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.panel-danger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fecaca;
+  cursor: pointer;
+  transition: background var(--ease-fast), border-color var(--ease-fast), color var(--ease-fast);
+}
+
+.panel-danger-btn:hover {
+  background: rgba(220, 38, 38, 0.25);
+  border-color: var(--rose);
+  color: #ffffff;
 }
 
 #app {
@@ -1040,7 +1085,7 @@ body[data-mode="PLAYBACK"] .leaflet-bottom.leaflet-right .leaflet-control-zoom {
   height: 34px;
   padding: 0 11px;
   border-radius: var(--radius-md);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   font-family: var(--font-mono);
   letter-spacing: 0.35px;
@@ -2029,8 +2074,11 @@ body[data-mode="PLAYBACK"] .map-legend {
 
 @media (max-width: 1024px) {
   .noc-header {
-    height: 52px;
-    padding: 0 12px;
+    height: auto;
+    min-height: 52px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    row-gap: 8px;
   }
 
   .brand h1 {
@@ -2038,23 +2086,45 @@ body[data-mode="PLAYBACK"] .map-legend {
   }
 
   .sub-brand,
-  .kpi-group,
   .panel-collapse-btn,
   .sidebar-expand-btn {
     display: none !important;
   }
 
+  .kpi-group {
+    order: 3;
+    width: 100%;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .kpi-card {
+    flex: 1 0 auto;
+    min-width: 84px;
+    padding: 4px 8px;
+  }
+
+  .kpi-label {
+    font-size: 9px;
+  }
+
+  .kpi-value {
+    font-size: 12px;
+  }
+
   .mode-btn {
-    padding: 6px 9px;
+    padding: 7px 10px;
   }
 
   .mode-btn-label {
-    font-size: 9.5px;
+    font-size: 11px;
   }
 
   .mobile-nav-tabs {
     display: flex;
-    height: 40px;
+    height: 44px;
     background: var(--bg-header);
     border-bottom: 1px solid var(--border-color);
     z-index: 999;
@@ -2071,7 +2141,7 @@ body[data-mode="PLAYBACK"] .map-legend {
     border: none;
     border-bottom: 2px solid transparent;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     font-family: var(--font-mono);
     cursor: pointer;
@@ -2085,8 +2155,9 @@ body[data-mode="PLAYBACK"] .map-legend {
   }
 
   .noc-workspace {
-    height: calc(100vh - 92px);
-    height: calc(100dvh - 92px);
+    flex: 1;
+    min-height: 0;
+    height: auto;
     position: relative;
     overflow: hidden;
   }
@@ -2127,9 +2198,9 @@ body[data-mode="PLAYBACK"] .map-legend {
   }
 
   .map-btn {
-    height: 32px;
-    padding: 0 9px;
-    font-size: 9.5px;
+    height: 40px;
+    padding: 0 10px;
+    font-size: 11px;
   }
 
   .heatmap-opacity-control {
@@ -2583,7 +2654,7 @@ html[data-wco="true"] .noc-header {
 }
 
 /* ==========================================================================
-   Backup Export Split Button, Popover & Non-Blocking Progress Card (v1.20.0)
+   Backup Export Split Button, Popover & Non-Blocking Progress Card (v1.20.1)
    ========================================================================== */
 .backup-split-group {
   border-color: rgba(56, 189, 248, 0.34);
@@ -3078,5 +3149,20 @@ html[data-wco="true"] .noc-header {
     right: 12px;
     width: auto;
     bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-pulse,
+  .skeleton-card,
+  .vehicle-halo,
+  .backup-spinner {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

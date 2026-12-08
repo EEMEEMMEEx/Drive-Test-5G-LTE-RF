@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.20.0</title>
+  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.20.1</title>
   <meta name="description" content="Real-time 5G NR / LTE Live Fleet Telemetry Console with Dual-SIM RF Inspector, Historical Session Playback, and IDW Coverage Heatmap.">
   <meta name="theme-color" content="#0b1120">
   <meta name="color-scheme" content="dark">
@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-mode="LIVE">
+  <a href="#noc-workspace" class="skip-link">Skip to workspace</a>
   <div id="app">
     <!-- Top NOC Navigation Bar -->
     <header class="noc-header" role="banner">
@@ -36,7 +37,7 @@
         <div class="radar-pulse" aria-hidden="true"></div>
         <div class="brand-text">
           <h1>DRIVE TEST LTE / 5G</h1>
-          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.20.0</span>
+          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.20.1</span>
         </div>
       </div>
 
@@ -44,15 +45,15 @@
       <div class="kpi-group" role="region" aria-label="Fleet telemetry key performance indicators">
         <div class="kpi-card kpi-card--cyan">
           <span class="kpi-label">ACTIVE FLEET</span>
-          <span class="kpi-value text-cyan" id="kpi-active-count" aria-live="polite">0</span>
+          <span class="kpi-value text-cyan" id="kpi-active-count">0</span>
         </div>
         <div class="kpi-card kpi-card--emerald">
           <span class="kpi-label">TOTAL SAMPLES</span>
-          <span class="kpi-value text-emerald" id="kpi-sample-count" aria-live="polite">0</span>
+          <span class="kpi-value text-emerald" id="kpi-sample-count">0</span>
         </div>
         <div class="kpi-card kpi-card--rose">
           <span class="kpi-label">ANOMALIES</span>
-          <span class="kpi-value text-rose" id="kpi-alert-count" aria-live="polite">0</span>
+          <span class="kpi-value text-rose" id="kpi-alert-count">0</span>
         </div>
         <div class="kpi-card kpi-card--sync">
           <span class="kpi-label">SYNC SOURCE</span>
@@ -134,16 +135,16 @@
     </header>
 
     <!-- Mobile Navigation Tab Bar (Shown only on Mobile/Tablet screens) -->
-    <nav class="mobile-nav-tabs" id="mobile-nav" aria-label="Workspace panels">
-      <button type="button" class="mobile-tab-btn active" data-tab="map" aria-selected="true">
+    <nav class="mobile-nav-tabs" id="mobile-nav" role="tablist" aria-label="Workspace panels">
+      <button type="button" class="mobile-tab-btn active" role="tab" data-tab="map" aria-selected="true">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
         <span>MAP</span>
       </button>
-      <button type="button" class="mobile-tab-btn" data-tab="fleet" aria-selected="false">
+      <button type="button" class="mobile-tab-btn" role="tab" data-tab="fleet" aria-selected="false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>
         <span id="mobile-fleet-tab-label">FLEET (<span id="mobile-fleet-count">0</span>)</span>
       </button>
-      <button type="button" class="mobile-tab-btn" data-tab="inspector" aria-selected="false">
+      <button type="button" class="mobile-tab-btn" role="tab" data-tab="inspector" aria-selected="false">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
         <span>RF INSPECTOR</span>
       </button>
@@ -158,17 +159,28 @@
             <h2 id="left-panel-title">FLEET ROSTER</h2>
             <span class="badge" id="roster-badge">0 VEHICLES</span>
           </div>
-          <button
-            type="button"
-            class="panel-collapse-btn"
-            id="btn-collapse-left"
-            title="Collapse left panel"
-            aria-label="Collapse left panel"
-            aria-expanded="true"
-            aria-controls="panel-left"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
-          </button>
+          <div class="panel-header-actions">
+            <button
+              type="button"
+              id="btn-purge-offline"
+              class="panel-danger-btn"
+              title="Purge inactive vehicles from database (confirmation required)"
+              aria-label="Purge inactive vehicles from database"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+            <button
+              type="button"
+              class="panel-collapse-btn"
+              id="btn-collapse-left"
+              title="Collapse left panel"
+              aria-label="Collapse left panel"
+              aria-expanded="true"
+              aria-controls="panel-left"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+          </div>
         </div>
 
         <!-- Live Fleet View -->
@@ -182,7 +194,7 @@
                 <path d="M12 14v8"/>
               </svg>
               <div class="empty-state-title text-cyan">WAITING FOR FIELD VEHICLES</div>
-              <div class="empty-state-desc">กำลังรอรับข้อมูลจากรถทดสอบ...<br>กดปุ่ม <strong>START</strong> บนแอปมือถือเพื่อเริ่มสตรีมสด</div>
+              <div class="empty-state-desc">Waiting for live telemetry from field units.<br>Press <strong>START</strong> on the mobile drive-test app to begin streaming.</div>
             </div>
           </div>
         </div>
@@ -392,12 +404,6 @@
               </svg>
             </button>
           </div>
-
-          <!-- Destructive Action Separated -->
-          <button type="button" id="btn-purge-offline" class="map-btn map-btn-danger" title="Purge inactive vehicles from database (confirmation required)">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            <span>PURGE OFFLINE</span>
-          </button>
         </div>
 
         <!-- Collapsible Signal-Tier Legend Overlay on Map -->
@@ -414,11 +420,11 @@
             <svg class="legend-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div class="legend-scale" id="legend-scale">
-            <div class="scale-item"><span class="tier-pill bg-tier1">T1</span><span class="tier-range">&ge; -80 dBm</span><span class="tier-name">Excellent</span></div>
-            <div class="scale-item"><span class="tier-pill bg-tier2">T2</span><span class="tier-range">-80 to -90 dBm</span><span class="tier-name">Good</span></div>
-            <div class="scale-item"><span class="tier-pill bg-tier3">T3</span><span class="tier-range">-90 to -100 dBm</span><span class="tier-name">Fair</span></div>
-            <div class="scale-item"><span class="tier-pill bg-tier4">T4</span><span class="tier-range">-100 to -110 dBm</span><span class="tier-name">Poor</span></div>
-            <div class="scale-item"><span class="tier-pill bg-tier5">T5</span><span class="tier-range">&lt; -110 dBm</span><span class="tier-name">Hole</span></div>
+            <div class="scale-item"><span class="tier-pill bg-tier1">T1</span><span class="tier-range">&ge; -85 dBm</span><span class="tier-name">Excellent</span></div>
+            <div class="scale-item"><span class="tier-pill bg-tier2">T2</span><span class="tier-range">-85 to -95 dBm</span><span class="tier-name">Good</span></div>
+            <div class="scale-item"><span class="tier-pill bg-tier3">T3</span><span class="tier-range">-95 to -105 dBm</span><span class="tier-name">Fair</span></div>
+            <div class="scale-item"><span class="tier-pill bg-tier4">T4</span><span class="tier-range">-105 to -115 dBm</span><span class="tier-name">Poor</span></div>
+            <div class="scale-item"><span class="tier-pill bg-tier5">T5</span><span class="tier-range">&lt; -115 dBm</span><span class="tier-name">Hole</span></div>
           </div>
         </div>
 
@@ -554,14 +560,14 @@
                   <span>RSRP</span>
                   <span class="gauge-val" id="sim1-rsrp">&mdash; dBm</span>
                 </div>
-                <div class="progress-bar"><div class="progress-fill bg-tier5" id="sim1-rsrp-bar" style="width: 0%"></div></div>
+                <div class="progress-bar" role="progressbar" aria-label="SIM 1 RSRP level" aria-valuemin="-140" aria-valuemax="-40" aria-valuenow="0"><div class="progress-fill bg-tier5" id="sim1-rsrp-bar" style="width: 0%"></div></div>
               </div>
               <div class="sim-gauge">
                 <div class="gauge-labels">
                   <span>SINR</span>
                   <span class="gauge-val" id="sim1-sinr">&mdash; dB</span>
                 </div>
-                <div class="progress-bar"><div class="progress-fill bg-cyan" id="sim1-sinr-bar" style="width: 0%"></div></div>
+                <div class="progress-bar" role="progressbar" aria-label="SIM 1 SINR level" aria-valuemin="-10" aria-valuemax="30" aria-valuenow="0"><div class="progress-fill bg-cyan" id="sim1-sinr-bar" style="width: 0%"></div></div>
               </div>
             </div>
 
@@ -587,14 +593,14 @@
                   <span>RSRP</span>
                   <span class="gauge-val" id="sim2-rsrp">&mdash;</span>
                 </div>
-                <div class="progress-bar"><div class="progress-fill bg-tier5" id="sim2-rsrp-bar" style="width: 0%"></div></div>
+                <div class="progress-bar" role="progressbar" aria-label="SIM 2 RSRP level" aria-valuemin="-140" aria-valuemax="-40" aria-valuenow="0"><div class="progress-fill bg-tier5" id="sim2-rsrp-bar" style="width: 0%"></div></div>
               </div>
               <div class="sim-gauge">
                 <div class="gauge-labels">
                   <span>SINR</span>
                   <span class="gauge-val" id="sim2-sinr">&mdash;</span>
                 </div>
-                <div class="progress-bar"><div class="progress-fill bg-amber" id="sim2-sinr-bar" style="width: 0%"></div></div>
+                <div class="progress-bar" role="progressbar" aria-label="SIM 2 SINR level" aria-valuemin="-10" aria-valuemax="30" aria-valuenow="0"><div class="progress-fill bg-amber" id="sim2-sinr-bar" style="width: 0%"></div></div>
               </div>
             </div>
           </div>
