@@ -20,8 +20,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
@@ -32,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -399,7 +407,8 @@ fun DashboardScreen(
                         DriveTestForegroundService.setRatLock(context, RatLockMode.AUTO, RatLockType.AUTO)
                     }
                     RatLockButton(
-                        label = "🔒 LTE Only",
+                        label = "LTE Only",
+                        leadingIcon = Icons.Filled.Lock,
                         isSelected = ratLockMode == RatLockMode.LTE_ONLY,
                         modifier = Modifier.weight(1.1f)
                     ) {
@@ -410,7 +419,8 @@ fun DashboardScreen(
                         }
                     }
                     RatLockButton(
-                        label = "🔒 5G Only",
+                        label = "5G Only",
+                        leadingIcon = Icons.Filled.Lock,
                         isSelected = ratLockMode == RatLockMode.NR_ONLY,
                         modifier = Modifier.weight(1.1f)
                     ) {
@@ -527,21 +537,24 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     CadenceOptionButton(
-                        label = "⚡ Precise 1s",
+                        label = "Precise 1s",
+                        leadingIcon = Icons.Filled.Bolt,
                         isSelected = measurementCadence == MeasurementCadence.PRECISE,
                         modifier = Modifier.weight(1f)
                     ) {
                         DriveTestForegroundService.setMeasurementCadence(context, MeasurementCadence.PRECISE)
                     }
                     CadenceOptionButton(
-                        label = "⚖️ Standard 2s",
+                        label = "Standard 2s",
+                        leadingIcon = Icons.Filled.Balance,
                         isSelected = measurementCadence == MeasurementCadence.STANDARD,
                         modifier = Modifier.weight(1.1f)
                     ) {
                         DriveTestForegroundService.setMeasurementCadence(context, MeasurementCadence.STANDARD)
                     }
                     CadenceOptionButton(
-                        label = "🍃 Eco 5s",
+                        label = "Eco 5s",
+                        leadingIcon = Icons.Filled.Eco,
                         isSelected = measurementCadence == MeasurementCadence.ECO,
                         modifier = Modifier.weight(1f)
                     ) {
@@ -568,7 +581,7 @@ fun DashboardScreen(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = "⚡ Hardware Modem Lock (*#*#4636#*#*)",
+                        text = "Hardware Modem Lock (*#*#4636#*#*)",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF93C5FD)
@@ -610,7 +623,7 @@ fun DashboardScreen(
                         ?: if (availableSims.size > 1) "SIM 2" else "SIM 2 (No SIM)"
 
                     SimSlotButton(
-                        label = "📶 $sim1Label",
+                        label = sim1Label,
                         isSelected = selectedSimSlot == 0,
                         isEnabled = true,
                         modifier = Modifier.weight(1f)
@@ -619,7 +632,7 @@ fun DashboardScreen(
                     }
 
                     SimSlotButton(
-                        label = "📶 $sim2Label",
+                        label = sim2Label,
                         isSelected = selectedSimSlot == 1,
                         isEnabled = (sim2 != null || availableSims.size > 1),
                         modifier = Modifier.weight(1f)
@@ -788,7 +801,7 @@ fun DashboardScreen(
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                                 Text(
-                                    text = "🔗 Anchor LTE: " + anchorItems.joinToString(" · "),
+                                    text = "Anchor LTE: " + anchorItems.joinToString(" · "),
                                     fontSize = 10.5.sp,
                                     color = Color(0xFF93C5FD),
                                     fontWeight = FontWeight.Medium
@@ -796,7 +809,7 @@ fun DashboardScreen(
                                 if (metrics.ratType == RatType.NR_NSA) {
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "ℹ️ 5G NSA ควบคุมผ่าน LTE Anchor (Cell ID/TAC อยู่บน 4G, Throughput วิ่งบน 5G)",
+                                        text = "5G NSA via LTE Anchor (Cell ID/TAC on 4G, Throughput on 5G)",
                                         fontSize = 9.5.sp,
                                         color = Color(0xFF94A3B8),
                                         lineHeight = 13.sp
@@ -1318,6 +1331,7 @@ fun DashboardScreen(
 @Composable
 fun RatLockButton(
     label: String,
+    leadingIcon: ImageVector? = null,
     isSelected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -1327,10 +1341,20 @@ fun RatLockButton(
         shape = RoundedCornerShape(8.dp),
         modifier = modifier.clickable { onClick() }
     ) {
-        Box(
-            modifier = Modifier.padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (isSelected) Color(0xFF0B101B) else Color(0xFF94A3B8),
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
             Text(
                 text = label,
                 fontSize = 11.sp,
@@ -1344,6 +1368,7 @@ fun RatLockButton(
 @Composable
 fun CadenceOptionButton(
     label: String,
+    leadingIcon: ImageVector? = null,
     isSelected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -1353,10 +1378,20 @@ fun CadenceOptionButton(
         shape = RoundedCornerShape(8.dp),
         modifier = modifier.clickable { onClick() }
     ) {
-        Box(
-            modifier = Modifier.padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (isSelected) Color.White else Color(0xFF94A3B8),
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
             Text(
                 text = label,
                 fontSize = 11.sp,
@@ -1532,6 +1567,7 @@ fun sim2SinrColor(sinr: Double?): Color = when {
 @Composable
 fun SimSlotButton(
     label: String,
+    leadingIcon: ImageVector? = null,
     isSelected: Boolean,
     isEnabled: Boolean = true,
     modifier: Modifier = Modifier,
@@ -1563,6 +1599,19 @@ fun SimSlotButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = when {
+                        !isEnabled -> Color(0xFF64748B)
+                        isSelected -> Color.White
+                        else -> Color(0xFF94A3B8)
+                    },
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
             Text(
                 text = label,
                 fontSize = 11.sp,
@@ -1577,11 +1626,11 @@ fun SimSlotButton(
             )
             if (isSelected) {
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "✓",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TelemetryCyan
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = TelemetryCyan,
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }

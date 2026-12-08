@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.drivetest.lte5g.data.AppLanguageManager
@@ -20,10 +21,12 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -53,7 +56,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         setContent {
             DriveTestLTE5GTheme {
                 MainDriveTestApp()
@@ -65,7 +71,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainDriveTestApp() {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val otaState by OtaUpdateManager.state.collectAsStateWithLifecycle()
     val playState by PlayUpdateManager.state.collectAsStateWithLifecycle()
     var showInstallDialog by remember { mutableStateOf(true) }
@@ -113,70 +119,47 @@ fun MainDriveTestApp() {
                 contentColor = Color.White,
                 tonalElevation = 8.dp
             ) {
+                val navItemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = TelemetryCyan,
+                    selectedTextColor = TelemetryCyan,
+                    unselectedIconColor = Color(0xFF94A3B8),
+                    unselectedTextColor = Color(0xFF94A3B8),
+                    indicatorColor = Color(0xFF1E293B)
+                )
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Default.Sensors, contentDescription = "Dashboard") },
-                    label = { Text("Dashboard", fontSize = 10.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = TelemetryCyan,
-                        selectedTextColor = TelemetryCyan,
-                        unselectedIconColor = Color(0xFF64748B),
-                        unselectedTextColor = Color(0xFF64748B),
-                        indicatorColor = Color(0xFF1E293B)
-                    )
+                    label = { Text("Dashboard", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = navItemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Map, contentDescription = "Map") },
-                    label = { Text("Route Map", fontSize = 10.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = TelemetryCyan,
-                        selectedTextColor = TelemetryCyan,
-                        unselectedIconColor = Color(0xFF64748B),
-                        unselectedTextColor = Color(0xFF64748B),
-                        indicatorColor = Color(0xFF1E293B)
-                    )
+                    icon = { Icon(Icons.Default.Map, contentDescription = "Route Map") },
+                    label = { Text("Route Map", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = navItemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Sessions") },
-                    label = { Text("Sessions", fontSize = 10.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = TelemetryCyan,
-                        selectedTextColor = TelemetryCyan,
-                        unselectedIconColor = Color(0xFF64748B),
-                        unselectedTextColor = Color(0xFF64748B),
-                        indicatorColor = Color(0xFF1E293B)
-                    )
+                    label = { Text("Sessions", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = navItemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
                     icon = { Icon(Icons.Default.AutoAwesome, contentDescription = "AI Analytics") },
-                    label = { Text("AI Analytics", fontSize = 10.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = TelemetryCyan,
-                        selectedTextColor = TelemetryCyan,
-                        unselectedIconColor = Color(0xFF64748B),
-                        unselectedTextColor = Color(0xFF64748B),
-                        indicatorColor = Color(0xFF1E293B)
-                    )
+                    label = { Text("AI Analytics", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = navItemColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 4,
                     onClick = { selectedTab = 4 },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings", fontSize = 10.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = TelemetryCyan,
-                        selectedTextColor = TelemetryCyan,
-                        unselectedIconColor = Color(0xFF64748B),
-                        unselectedTextColor = Color(0xFF64748B),
-                        indicatorColor = Color(0xFF1E293B)
-                    )
+                    label = { Text("Settings", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    colors = navItemColors
                 )
             }
         }
