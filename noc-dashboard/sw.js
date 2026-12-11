@@ -1,8 +1,8 @@
 /**
- * NOC Dashboard Service Worker — Drive Test LTE/5G v1.20.1 (PWA 2.0)
+ * NOC Dashboard Service Worker — Drive Test LTE/5G v1.21.0 (PWA 2.0)
  *
  * Caching Architecture:
- * - App Shell (`noc-shell-v1.20.1`): Precached static assets + Stale-While-Revalidate
+ * - App Shell (`noc-shell-v1.21.0`): Precached static assets + Stale-While-Revalidate
  * - Navigation & `env.js`: Network-First with Navigation Preload & offline fallback
  * - Map Tiles (`noc-tiles-v1`): Cache-First with bounded LRU eviction (max 250 tiles)
  * - Firebase RTDB GET (`noc-api-v1`): Network-First with offline snapshot cache (token stripped from cache key)
@@ -11,7 +11,7 @@
 
 'use strict';
 
-const CACHE_VERSION = 'v1.20.1';
+const CACHE_VERSION = 'v1.21.0';
 const SHELL_CACHE = `noc-shell-${CACHE_VERSION}`;
 const CDN_CACHE = 'noc-cdn-v1';
 const TILES_CACHE = 'noc-tiles-v1';

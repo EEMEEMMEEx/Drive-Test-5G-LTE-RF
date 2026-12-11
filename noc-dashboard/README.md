@@ -1,4 +1,4 @@
-# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.20.1`)
+# Live Fleet NOC Dashboard — Drive Test LTE/5G (`v1.21.0`)
 
 Web Console สำหรับศูนย์ปฏิบัติการโครงข่าย (Network Operations Center — NOC) แสดงตำแหน่งรถทดสอบสัญญาณภาคสนามแบบ Real-Time พร้อมวิเคราะห์ค่า RF Telemetry 5G NR / LTE แบบ Dual-SIM, เล่นข้อมูลย้อนหลัง (Historical Session Playback) และสร้างแผนที่ความครอบคลุมสัญญาณ (Multi-Vehicle Coverage Heatmap) อัตโนมัติโดยไม่ต้องมีขั้นตอน build
 
@@ -21,7 +21,7 @@ Web Console สำหรับศูนย์ปฏิบัติการโ�
 
 2. **Historical Session Playback (Timeline Scrubber & Archive):**
    - สลับโหมด **LIVE FLEET** และ **HISTORICAL PLAYBACK** จากแถบด้านบนได้ทันที
-   - ดึงรายการและเส้นทางย้อนหลังจาก Firebase RTDB (`/fleet/sessions` และ `/fleet/trails`) พร้อมระบบค้นหา (Vehicle / Session ID / SIM), กรองตามรถ (`All Vehicles`), เรียงลำดับ (`Date`, `RSRP`, `Points`) และปุ่มรีเฟรช
+   - ดึงรายการและเส้นทางย้อนหลังจาก Firebase RTDB (`/fleet/sessions` และ `/fleet/trails`) พร้อมระบบค้นหา (Vehicle / Session ID / SIM), กรองตามรถ (`All Vehicles`), กรองช่วงวันที่เริ่ม session (From / To พร้อมปุ่ม Today, Last 7 days, Last 30 days, Clear และจำช่วงที่เลือกไว้ใน localStorage), เรียงลำดับ (`Date`, `RSRP`, `Points`) และปุ่มรีเฟรช
    - แถบควบคุม Timeline Scrubber: Play/Pause, Step Back/Forward, ปรับความเร็ว `1x` / `2x` / `5x` พร้อมแอนิเมชันหัวรถ เส้นทางที่เล่นแล้ว และเกจ Dual-SIM RF Inspector แบบเรียลไทม์
    - คีย์ลัดขณะอยู่ในโหมด Playback: `Space` (Play/Pause), `ArrowLeft` / `ArrowRight` (เลื่อนทีละ sample), `Esc` (ปิดหน้าต่างยืนยัน)
 3. **Multi-Vehicle Coverage Heatmap (`rf-heatmap.js` — IDW Interpolation):**

@@ -1,4 +1,4 @@
-/* NOC Dashboard CSS — Drive Test LTE/5G v1.20.1 */
+/* NOC Dashboard CSS — Drive Test LTE/5G v1.21.0 */
 /* ==========================================================================
    Design System Tokens
    ========================================================================== */
@@ -756,6 +756,77 @@ body[data-mode="PLAYBACK"] .radar-pulse {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.session-date-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.session-date-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.session-date-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.session-date-field > span {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.session-date-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 4px 6px;
+  color-scheme: dark;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.session-date-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.session-date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.session-date-preset {
+  flex: 1 1 auto;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--bg-subcard);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--ease-fast), color var(--ease-fast);
+}
+
+.session-date-preset:hover,
+.session-date-preset:focus-visible {
+  border-color: var(--border-focus);
+  color: var(--text-main);
+}
+
+.session-date-preset--clear {
+  color: var(--cyan);
 }
 
 .session-list {
@@ -2654,7 +2725,7 @@ html[data-wco="true"] .noc-header {
 }
 
 /* ==========================================================================
-   Backup Export Split Button, Popover & Non-Blocking Progress Card (v1.20.1)
+   Backup Export Split Button, Popover & Non-Blocking Progress Card (v1.21.0)
    ========================================================================== */
 .backup-split-group {
   border-color: rgba(56, 189, 248, 0.34);
@@ -3149,6 +3220,9 @@ html[data-wco="true"] .noc-header {
     right: 12px;
     width: auto;
     bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+  .session-date-inputs {
+    grid-template-columns: 1fr;
   }
 }
 

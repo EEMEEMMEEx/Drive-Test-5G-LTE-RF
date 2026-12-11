@@ -1,5 +1,5 @@
 /**
- * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.20.1
+ * NOC Dashboard Backup & Data Export Engine — Drive Test LTE/5G v1.21.0
  *
  * Read-only backup exporter for Firebase RTDB archived sessions (/fleet/sessions & /fleet/trails).
  * Features:
@@ -117,19 +117,38 @@
     return `drive-test-backup_${yyyy}-${mm}-${dd}_${hh}-${min}${modeSuffix}.${ext}`;
   }
 
+  /** Convert a YYYY-MM-DD date-input value to a local-time day boundary. */
+  function parseDateInputBoundary(value, endOfDay = false) {
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').trim());
+    if (!parts) return null;
+    const ts = endOfDay
+      ? new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 23, 59, 59, 999).getTime()
+      : new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 0, 0, 0, 0).getTime();
+    return Number.isNaN(ts) ? null : ts;
+  }
+
   /**
    * Shared session filter & sort pipeline so the Session Archive UI and Backup Exporter
-   * always agree on filtered/sorted results.
+   * always agree on filtered/sorted results. Date bounds compare raw session start
+   * timestamps, never the Buddhist-Era display text.
    */
   function filterAndSortSessions(sessionList, options = {}) {
     const list = Array.isArray(sessionList) ? sessionList : [];
     const query = String(options.query || '').toLowerCase().trim();
     const selectedVehicle = String(options.vehicleId || '').trim();
     const sortMode = String(options.sortMode || 'date-desc').trim();
+    const dateFromTs = parseDateInputBoundary(options.dateFrom, false);
+    const dateToTs = parseDateInputBoundary(options.dateTo, true);
 
     const filtered = list.filter((s) => {
       if (!s) return false;
       if (selectedVehicle && (s.vehicleId || 'DT-UNIT') !== selectedVehicle) return false;
+      if (dateFromTs !== null || dateToTs !== null) {
+        const startTs = Number(s.startTime || s.updatedAt);
+        if (!Number.isFinite(startTs) || startTs <= 0) return false;
+        if (dateFromTs !== null && startTs < dateFromTs) return false;
+        if (dateToTs !== null && startTs > dateToTs) return false;
+      }
       if (!query) return true;
       return (
         String(s.sessionName || '').toLowerCase().includes(query) ||
@@ -188,7 +207,9 @@
       return filterAndSortSessions(allSessions, {
         query: options.query || '',
         vehicleId: options.vehicleId || '',
-        sortMode
+        sortMode,
+        dateFrom: options.dateFrom || '',
+        dateTo: options.dateTo || ''
       });
     }
 
@@ -743,7 +764,7 @@
     const headerMeta = {
       schemaVersion: BACKUP_SCHEMA_VERSION,
       format: 'drive-test-noc-backup-json',
-      consoleVersion: context.consoleVersion || '1.20.1',
+      consoleVersion: context.consoleVersion || '1.21.0',
       readOnly: true,
       exportedAt: exportedAt.getTime(),
       exportedAtIso: exportedAt.toISOString(),
@@ -969,7 +990,7 @@
 
     const serializerContext = {
       exportedAt,
-      consoleVersion: options.consoleVersion || '1.20.1',
+      consoleVersion: options.consoleVersion || '1.21.0',
       firebaseUrl: options.firebaseUrl,
       scope: options.scope || 'all',
       vehicleId: options.vehicleId || null,

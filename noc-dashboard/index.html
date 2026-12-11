@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.20.1</title>
+  <title>NOC Fleet Telemetry &amp; Live Map — Drive Test LTE/5G v1.21.0</title>
   <meta name="description" content="Real-time 5G NR / LTE Live Fleet Telemetry Console with Dual-SIM RF Inspector, Historical Session Playback, and IDW Coverage Heatmap.">
   <meta name="theme-color" content="#0b1120">
   <meta name="color-scheme" content="dark">
@@ -37,7 +37,7 @@
         <div class="radar-pulse" aria-hidden="true"></div>
         <div class="brand-text">
           <h1>DRIVE TEST LTE / 5G</h1>
-          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.20.1</span>
+          <span class="sub-brand">NOC REAL-TIME FLEET TELEMETRY CONSOLE v1.21.0</span>
         </div>
       </div>
 
@@ -254,6 +254,24 @@
                 <option value="rsrp-asc">RSRP: Weakest</option>
                 <option value="pts-desc">Points: Most</option>
               </select>
+            </div>
+            <div class="session-date-filter" role="group" aria-label="Filter sessions by start date">
+              <div class="session-date-inputs">
+                <label class="session-date-field">
+                  <span>From</span>
+                  <input type="date" id="session-date-from" class="session-filter-select session-date-input" aria-label="Session start date from">
+                </label>
+                <label class="session-date-field">
+                  <span>To</span>
+                  <input type="date" id="session-date-to" class="session-filter-select session-date-input" aria-label="Session start date to">
+                </label>
+              </div>
+              <div class="session-date-presets">
+                <button type="button" class="session-date-preset" data-date-preset="today">Today</button>
+                <button type="button" class="session-date-preset" data-date-preset="7d">Last 7 days</button>
+                <button type="button" class="session-date-preset" data-date-preset="30d">Last 30 days</button>
+                <button type="button" class="session-date-preset session-date-preset--clear" data-date-preset="clear" id="btn-clear-date-filter">Clear</button>
+              </div>
             </div>
             <div class="session-filter-summary" id="session-filter-summary" aria-live="polite"></div>
           </div>

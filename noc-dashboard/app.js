@@ -1,5 +1,5 @@
 /**
- * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.20.1
+ * NOC Live Fleet Telemetry & GIS Dashboard — Drive Test LTE/5G v1.21.0
  * Features:
  * 1. 100% Real-Time Live Fleet Telemetry & Multi-SIM RF Inspector + Active QoS
  * 2. Historical Session Playback with Timeline Scrubber & Marker Animation
@@ -9,7 +9,7 @@
  * 6. Shared Cell Site / Sector Overlay (Firebase RTDB Sync + Overshooting & Swap Diagnostics)
  */
 
-const NOC_VERSION = '1.20.1';
+const NOC_VERSION = '1.21.0';
 
 // ---------------------------------------------------------------------------
 // Color Palettes & Thresholds
@@ -1345,6 +1345,52 @@ function populateVehicleFilterOptions(sessionList) {
   }
 }
 
+// Session start-date range filter (stored values are CE calendar dates from <input type="date">)
+const SESSION_DATE_FILTER_KEY = 'noc.sessionDateFilter.v1';
+const DATE_INPUT_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function getSessionDateRange() {
+  return {
+    from: document.getElementById('session-date-from')?.value || '',
+    to: document.getElementById('session-date-to')?.value || ''
+  };
+}
+
+function restoreSessionDateRange() {
+  let saved = { from: '', to: '' };
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SESSION_DATE_FILTER_KEY) || 'null');
+    if (parsed && typeof parsed === 'object') saved = parsed;
+  } catch { /* ignore malformed stored preferences */ }
+  const fromEl = document.getElementById('session-date-from');
+  const toEl = document.getElementById('session-date-to');
+  if (fromEl) fromEl.value = DATE_INPUT_RE.test(saved.from || '') ? saved.from : '';
+  if (toEl) toEl.value = DATE_INPUT_RE.test(saved.to || '') ? saved.to : '';
+}
+
+function saveSessionDateRange() {
+  const { from, to } = getSessionDateRange();
+  try {
+    localStorage.setItem(SESSION_DATE_FILTER_KEY, JSON.stringify({ from, to }));
+  } catch { /* storage may be unavailable */ }
+}
+
+function formatDateInputValue(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function applySessionDateRange(from, to) {
+  const fromEl = document.getElementById('session-date-from');
+  const toEl = document.getElementById('session-date-to');
+  if (fromEl) fromEl.value = from || '';
+  if (toEl) toEl.value = to || '';
+  saveSessionDateRange();
+  renderSessionsArchive(Array.from(state.playback.sessions.values()));
+}
+
 function resetSessionFilters() {
   const searchEl = document.getElementById('session-search-input');
   const clearBtn = document.getElementById('btn-clear-session-search');
@@ -1354,6 +1400,11 @@ function resetSessionFilters() {
   if (clearBtn) clearBtn.style.display = 'none';
   if (vehEl) vehEl.value = '';
   if (sortEl) sortEl.value = 'date-desc';
+  const fromEl = document.getElementById('session-date-from');
+  const toEl = document.getElementById('session-date-to');
+  if (fromEl) fromEl.value = '';
+  if (toEl) toEl.value = '';
+  saveSessionDateRange();
   renderSessionsArchive(Array.from(state.playback.sessions.values()));
 }
 
@@ -1392,11 +1443,19 @@ function renderSessionsArchive(sessionList) {
 
   const selectedVeh = document.getElementById('session-filter-vehicle')?.value || '';
   const sortMode = document.getElementById('session-sort-select')?.value || 'date-desc';
+  const { from: dateFrom, to: dateTo } = getSessionDateRange();
+  const hasDateFilter = Boolean(dateFrom || dateTo);
 
   const filtered = (window.NOCBackup && typeof window.NOCBackup.filterAndSortSessions === 'function')
-    ? window.NOCBackup.filterAndSortSessions(sessionList, { query, vehicleId: selectedVeh, sortMode })
+    ? window.NOCBackup.filterAndSortSessions(sessionList, { query, vehicleId: selectedVeh, sortMode, dateFrom, dateTo })
     : sessionList.filter(s => {
         if (selectedVeh && (s.vehicleId || 'DT-UNIT') !== selectedVeh) return false;
+        if (hasDateFilter) {
+          const ts = Number(s.startTime || s.updatedAt);
+          if (!Number.isFinite(ts) || ts <= 0) return false;
+          if (dateFrom && ts < new Date(`${dateFrom}T00:00:00`).getTime()) return false;
+          if (dateTo && ts > new Date(`${dateTo}T23:59:59.999`).getTime()) return false;
+        }
         if (!query) return true;
         return (s.sessionName || '').toLowerCase().includes(query) ||
           (s.sessionId || '').toLowerCase().includes(query) ||
@@ -1426,8 +1485,8 @@ function renderSessionsArchive(sessionList) {
   }
 
   if (summaryEl) {
-    if (query || selectedVeh) {
-      summaryEl.textContent = `Showing ${filtered.length} of ${sessionList.length} sessions`;
+    if (query || selectedVeh || hasDateFilter) {
+      summaryEl.textContent = `${filtered.length} / ${sessionList.length} sessions`;
     } else {
       summaryEl.textContent = `${sessionList.length} sessions archived`;
     }
@@ -1438,7 +1497,7 @@ function renderSessionsArchive(sessionList) {
     empty.appendChild(makeEl('div', { className: 'empty-state-title', text: 'NO MATCHING SESSIONS' }));
     empty.appendChild(makeEl('div', {
       className: 'empty-state-desc',
-      text: 'No sessions match your current search or vehicle filter.'
+      text: 'No sessions match your current search, vehicle, or date filter.'
     }));
     empty.appendChild(makeEl('button', {
       className: 'btn-reset-filters',
@@ -2129,10 +2188,13 @@ function formatByteSize(bytes) {
 }
 
 function getCurrentSessionFilterOptions() {
+  const { from: dateFrom, to: dateTo } = getSessionDateRange();
   return {
     query: (document.getElementById('session-search-input')?.value || '').trim(),
     vehicleId: document.getElementById('session-filter-vehicle')?.value || '',
     sortMode: document.getElementById('session-sort-select')?.value || 'date-desc',
+    dateFrom,
+    dateTo,
     selectedSessionId: state.playback.currentSessionId || null
   };
 }
@@ -2324,7 +2386,7 @@ function openBackupPopover(triggerEl) {
   }
 
   const opts = getCurrentSessionFilterOptions();
-  if (opts.query || opts.vehicleId) {
+  if (opts.query || opts.vehicleId || opts.dateFrom || opts.dateTo) {
     state.backup.scope = 'filtered';
   } else {
     state.backup.scope = 'all';
@@ -2626,6 +2688,7 @@ function initSafeDelegatedEvents() {
 // DOM Event Listeners & Bootstrapping
 // ---------------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
+  restoreSessionDateRange();
   initMap();
   initMobileNav();
   initSafeDelegatedEvents();
@@ -2802,6 +2865,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnClearSearch = document.getElementById('btn-clear-session-search');
   const filterVehSelect = document.getElementById('session-filter-vehicle');
   const sortSelect = document.getElementById('session-sort-select');
+  const dateFromInput = document.getElementById('session-date-from');
+  const dateToInput = document.getElementById('session-date-to');
+  const datePresets = document.querySelector('.session-date-presets');
 
   const rerenderSessions = () => renderSessionsArchive(Array.from(state.playback.sessions.values()));
 
@@ -2817,6 +2883,32 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (filterVehSelect) filterVehSelect.addEventListener('change', rerenderSessions);
   if (sortSelect) sortSelect.addEventListener('change', rerenderSessions);
+
+  const onDateRangeChange = () => {
+    saveSessionDateRange();
+    rerenderSessions();
+  };
+  if (dateFromInput) dateFromInput.addEventListener('change', onDateRangeChange);
+  if (dateToInput) dateToInput.addEventListener('change', onDateRangeChange);
+
+  if (datePresets) {
+    datePresets.addEventListener('click', (e) => {
+      const preset = e.target.closest('[data-date-preset]')?.dataset.datePreset;
+      if (!preset) return;
+      if (preset === 'clear') {
+        applySessionDateRange('', '');
+        return;
+      }
+      const today = new Date();
+      let from = formatDateInputValue(today);
+      if (preset === '7d' || preset === '30d') {
+        const start = new Date(today);
+        start.setDate(start.getDate() - (preset === '7d' ? 6 : 29));
+        from = formatDateInputValue(start);
+      }
+      applySessionDateRange(from, formatDateInputValue(today));
+    });
+  }
 
   document.getElementById('btn-refresh-sessions-list').addEventListener('click', () => {
     fetchSessions();

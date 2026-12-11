@@ -835,7 +835,7 @@
       '<kml xmlns="http://www.opengis.net/kml/2.2">\n' +
       '<Document>\n' +
       `  <name>${escapeXml(context.docName || `Drive Test NOC Export (${modeSpec.label})`)}</name>\n` +
-      `  <description>${escapeXml(`${collection.totalSamples || 0} samples across ${sessions.length} session(s) · Mode: ${modeSpec.legendTitle} · NOC v${context.consoleVersion || '1.20.1'}`)}</description>\n`
+      `  <description>${escapeXml(`${collection.totalSamples || 0} samples across ${sessions.length} session(s) · Mode: ${modeSpec.legendTitle} · NOC v${context.consoleVersion || '1.21.0'}`)}</description>\n`
     );
 
     for (const tier of modeSpec.tiers) {

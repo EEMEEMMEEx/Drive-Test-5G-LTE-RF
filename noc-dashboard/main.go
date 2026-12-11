@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const dashboardVersion = "v1.20.1"
+const dashboardVersion = "v1.21.0"
 
 func main() {
 	defaultPort := os.Getenv("PORT")

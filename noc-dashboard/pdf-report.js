@@ -1,5 +1,5 @@
 /**
- * Browser-side A4 Vector Site Acceptance PDF / Print Report Generator (v1.20.1)
+ * Browser-side A4 Vector Site Acceptance PDF / Print Report Generator (v1.21.0)
  * Pure JS (UMD: window.NOCPdfReport + CommonJS for Node tests), zero external dependencies.
  * Parity with Android PdfReportExporter.kt & KmlExporter.kt:
  * - 5-tier RSRP distribution (% SIM 1 vs SIM 2 + Delta)
@@ -171,7 +171,7 @@
     const exportedAt = context.exportedAt instanceof Date ? context.exportedAt : new Date();
     return {
       title: context.title || 'RF Field Suite — Site Acceptance & Audit Report',
-      consoleVersion: context.consoleVersion || '1.20.1',
+      consoleVersion: context.consoleVersion || '1.21.0',
       generatedAt: exportedAt.toISOString().replace('T', ' ').slice(0, 19) + ' UTC',
       sessionCount: sessions.length,
       sessionNames: sessions.map((s) => s.metadata?.sessionName || s.metadata?.sessionId || 'Session'),

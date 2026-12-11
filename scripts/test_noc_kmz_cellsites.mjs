@@ -249,3 +249,33 @@ assert.equal(Math.round(qosPdf.reportModel.qosStats.avgDlMbps * 10) / 10, 68.2);
 assert.ok(qosPdf.parts[0].includes('Active QoS &amp; Throughput Performance'));
 
 console.log('NOC_V1_20_ACTIVE_QOS_TESTS_PASS');
+
+// 7. Test Session Archive date-range filter (raw start timestamps, not BE display text)
+const atDate = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min, 0, 0).getTime();
+const datedSessions = [
+  { sessionId: 's1_old',   sessionName: 'Old_Run',     vehicleId: 'DT-01', startTime: atDate(2026, 12, 10, 23, 59) },
+  { sessionId: 's2_start', sessionName: 'Morning_Run', vehicleId: 'DT-01', startTime: atDate(2026, 12, 11, 0, 0) },
+  { sessionId: 's3_end',   sessionName: 'Evening_Run',  vehicleId: 'DT-02', startTime: atDate(2026, 12, 11, 23, 59) },
+  { sessionId: 's4_next',  sessionName: 'Today_Run',    vehicleId: 'DT-01', startTime: atDate(2026, 12, 12, 12, 0) },
+  { sessionId: 's5_fb',    sessionName: 'Fallback_Run', vehicleId: 'DT-01', updatedAt: atDate(2026, 12, 11, 10, 0) }
+];
+const ids = (list) => list.map(s => s.sessionId).sort();
+const dayRange = { dateFrom: '2026-12-11', dateTo: '2026-12-11' };
+
+// "11 Dec 2569" is the BE display of a 2026-12-11 timestamp; filtering uses the raw timestamp.
+assert.equal(new Date(datedSessions[1].startTime).getFullYear() + 543, 2569);
+assert.deepEqual(ids(backupApi.filterAndSortSessions(datedSessions, { ...dayRange, sortMode: 'date-asc' })),
+  ['s2_start', 's3_end', 's5_fb']);
+assert.deepEqual(ids(backupApi.filterAndSortSessions(datedSessions, { ...dayRange, vehicleId: 'DT-01' })),
+  ['s2_start', 's5_fb']);
+assert.deepEqual(ids(backupApi.filterAndSortSessions(datedSessions, { ...dayRange, query: 'evening' })),
+  ['s3_end']);
+assert.deepEqual(ids(backupApi.filterAndSortSessions(datedSessions, { dateFrom: '2026-12-12' })),
+  ['s4_next']);
+assert.deepEqual(ids(backupApi.filterAndSortSessions(datedSessions, { dateTo: '2026-12-10' })),
+  ['s1_old']);
+assert.deepEqual(ids(backupApi.resolveScopedSessions(datedSessions, { ...dayRange, scope: 'filtered' })),
+  ['s2_start', 's3_end', 's5_fb']);
+assert.equal(backupApi.resolveScopedSessions(datedSessions, { ...dayRange, scope: 'all' }).length, 5);
+
+console.log('NOC_DATE_RANGE_FILTER_TESTS_PASS');

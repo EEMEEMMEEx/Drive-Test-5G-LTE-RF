@@ -1,6 +1,6 @@
 # Drive Test LTE / 5G — RF Field Suite & Live Fleet NOC
 
-ชุดเครื่องมือทดสอบสัญญาณโครงข่ายมือถือ **5G NR (SA/NSA) / LTE** แบบครบวงจร ประกอบด้วยแอป Android Native (`v1.18.0`), ศูนย์ควบคุม **Live Fleet NOC Dashboard** (`v1.20.0`), **Cloudflare Worker** สำหรับอัปโหลดไฟล์ขึ้น Google Drive และจุดทดสอบ Active QoS ฝั่ง server และ **Firebase Realtime Database** สำหรับซิงก์ข้อมูล Telemetry แบบ Real-Time
+ชุดเครื่องมือทดสอบสัญญาณโครงข่ายมือถือ **5G NR (SA/NSA) / LTE** แบบครบวงจร ประกอบด้วยแอป Android Native (`v1.18.0`), ศูนย์ควบคุม **Live Fleet NOC Dashboard** (`v1.21.0`), **Cloudflare Worker** สำหรับอัปโหลดไฟล์ขึ้น Google Drive และจุดทดสอบ Active QoS ฝั่ง server และ **Firebase Realtime Database** สำหรับซิงก์ข้อมูล Telemetry แบบ Real-Time
 
 - **Repository:** [https://github.com/EEMEEMMEEx/Drive-Test-5G-LTE-RF](https://github.com/EEMEEMMEEx/Drive-Test-5G-LTE-RF)
 - **GitHub Pages Landing Page:** [https://EEMEEMMEEx.github.io/Drive-Test-5G-LTE-RF/](https://EEMEEMMEEx.github.io/Drive-Test-5G-LTE-RF/)
@@ -13,7 +13,7 @@
 | Path | รายละเอียด |
 | --- | --- |
 | `android-native/` | แอป Android Native (Kotlin + Jetpack Compose, `com.drivetest.lte5g`, `v1.18.0` / `versionCode 67`) |
-| `noc-dashboard/` | Live Fleet NOC Console (`v1.20.0`) — PWA 2.0, Leaflet GIS, Historical Playback, IDW RF Heatmap, Shared Cell Site Sync, Active QoS Inspector, Read-Only Archive Export (JSON/CSV/7-Mode KMZ/PDF) และ Go local dev server |
+| `noc-dashboard/` | Live Fleet NOC Console (`v1.21.0`) — PWA 2.0, Leaflet GIS, Historical Playback, IDW RF Heatmap, Shared Cell Site Sync, Active QoS Inspector, Read-Only Archive Export (JSON/CSV/7-Mode KMZ/PDF) และ Go local dev server |
 | `worker/` | Cloudflare Worker (`drive-upload.js`) สำหรับ proxy `POST /api/drive-upload`, Active QoS endpoints (`/api/qos/ping`, `/api/qos/download`, `/api/qos/upload`) และเสิร์ฟไฟล์ static + PWA headers ของ NOC |
 | `.github/workflows/` | GitHub Actions CI (`ci.yml`) และ Signed Release APK + SHA-256 publisher (`release-apk.yml`) |
 | `firebase/` | กฎความปลอดภัยและ index ของ Firebase Realtime Database (`database.rules.json`) |
@@ -46,7 +46,7 @@
   - **Sideload build:** ตรวจสอบและติดตั้งอัปเดตจาก GitHub Releases ผ่าน Android `PackageInstaller` พร้อมตรวจสอบ **SHA-256** ก่อนติดตั้ง (ซ่อน UI ของ Play Store อัตโนมัติ)
   - **Google Play build:** รองรับ Google Play In-App Updates (`app-update-ktx`)
 
-### 2. Live Fleet NOC Dashboard (`noc-dashboard/` · `v1.20.0`)
+### 2. Live Fleet NOC Dashboard (`noc-dashboard/` · `v1.21.0`)
 
 - **PWA 2.0 Ready:** ติดตั้งเป็นแอปเดสก์ท็อป/มือถือได้ (Richer Install UI, Window Controls Overlay, Safe-Area Insets), ทำงานออฟไลน์ด้วย Service Worker (`sw.js` + Map Tile & Firebase Snapshot Cache), Screen Wake Lock (`AWAKE`), App Badging แสดงจำนวน RF Anomalies, App Shortcuts, Launch Queue และเปิดไฟล์ `.json` เข้าโหมด Playback ได้โดยตรง
 
